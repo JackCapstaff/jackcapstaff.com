@@ -627,6 +627,80 @@ class PresentationTests(unittest.TestCase):
         self.assertEqual(operator.get(path + "/live").status_code, 403)
         self.assertEqual(self.client.put(path + "/operators", json={"usernames": ["missing-account"]}).status_code, 400)
 
+    def test_import_saved_click_track_as_editable_concert_item(self):
+        logo = self.asset()
+        set_show = self.save(self.create(), [self.cue("regular-set", duration=3)]).json
+        concert = self.save(self.create(), [], programme={"sets": [set_show["id"]], "placeholderId": logo["id"]}).json
+        self.client.post("/live/api/tracks", json={"title": "Snowman", "sections": [
+            {"name": "Opening", "bars": 8, "countIn": 0}, {"type": "pause", "name": "Wait"},
+            {"name": "Finale", "bars": 4, "countIn": 0}]})
+        track = self.client.get("/presentations/api/music-tracks").json["tracks"][0]
+        path = f"/presentations/api/shows/{concert['id']}"
+        payload = {"revision": concert["revision"], "trackId": track["id"], "signature": track["signature"]}
+        self.assertEqual(self.client.post(path + "/track-items", json={**payload, "signature": "stale"}).status_code, 409)
+        other_track = self.login(self.other_id).post("/live/api/tracks", json={"title": "Private", "sections": [{"bars": 1}]}).json
+        self.assertEqual(self.client.post(path + "/track-items", json={**payload, "trackId": other_track["id"]}).status_code, 400)
+        with self.app.app_context():
+            self.assertEqual(self.models["StudioPresentation"].query.count(), 2)
+        added = self.client.post(path + "/track-items", json=payload)
+        self.assertEqual(added.status_code, 201, added.json)
+        item = added.json["item"]
+        concert = added.json["show"]
+        self.assertEqual(concert["revision"], payload["revision"] + 1)
+        self.assertEqual(concert["programme"]["sets"], [set_show["id"], item["id"]])
+        self.assertEqual(item["music"]["trackId"], track["id"])
+        self.assertEqual(item["music"]["events"][0]["mode"], "hold")
+        self.assertEqual(item["cues"][0]["assetId"], logo["id"])
+        self.assertEqual(self.client.post(path + "/track-items", json=payload).status_code, 409)
+        compiled = self.client.get(path + "/compiled").json
+        self.assertEqual(len(compiled["music"]["track"]["sections"]), 5)  # visual set, interval, three track sections
+        self.assertIn("Snowman", compiled["music"]["track"]["sections"][2]["name"])
+        first = self.client.put(path + "/live", json={"version": 0, "action": "start"}).json
+        self.assertEqual(len(first["show"]["music"]["track"]["sections"]), 5)
+        # A generated item remains an ordinary editable music-linked presentation.
+        item["cues"][0]["note"] = "Hold this logo for Snowman"
+        self.assertEqual(self.save(item, item["cues"], music=item["music"]).status_code, 200)
+        self.assertTrue(self.client.get(path + "/live").json["hasSavedChanges"])
+        self.client.put(path + "/operators", json={"usernames": ["viewer"]})
+        self.assertEqual(self.login(self.viewer_id).post(path + "/track-items", json=payload).status_code, 403)
+        empty = self.create()
+        first = self.client.post(f"/presentations/api/shows/{empty['id']}/track-items", json={
+            "revision": empty["revision"], "title": "Tracks-only concert", "trackId": track["id"], "signature": track["signature"],
+            "programme": {"sets": [], "placeholderId": logo["id"]}})
+        self.assertEqual(first.status_code, 201, first.json)
+        self.assertEqual(first.json["show"]["title"], "Tracks-only concert")
+        self.assertEqual(first.json["show"]["programme"]["sets"], [first.json["item"]["id"]])
+
+    def test_local_video_references_manifest_permissions_and_limits(self):
+        response = self.client.post("/presentations/api/assets/local-video", json={"name": "Long film.mp4", "duration": 5400})
+        self.assertEqual(response.status_code, 201, response.json)
+        asset = response.json
+        self.assertTrue(asset["localOnly"])
+        self.assertTrue(asset["url"].startswith("local:"))
+        self.assertEqual(asset["duration"], 5400)
+        for invalid in ({"name": "../film.exe", "duration": 10}, {"name": "film.mp4", "duration": 86401},
+                        {"name": "film.mp4", "duration": True}, {"name": "film.mp4", "duration": 0}):
+            self.assertEqual(self.client.post("/presentations/api/assets/local-video", json=invalid).status_code, 400)
+        self.assertEqual(self.guest.post("/presentations/api/assets/local-video", json={"name": "x.mp4", "duration": 2}).status_code, 401)
+        show = self.save(self.create(), [self.cue("Long film", kind="video", duration=3600, assetId=asset["id"],
+                                              note="Private note", marker=True)]).json
+        manifest = self.guest.get(show["url"] + "media")
+        self.assertEqual(manifest.status_code, 200)
+        self.assertTrue(manifest.json["cues"][0]["asset"]["localOnly"])
+        self.assertNotIn("note", manifest.json["cues"][0])
+        self.assertNotIn("marker", manifest.json["cues"][0])
+        path = f"/presentations/api/shows/{show['id']}/live"
+        started = self.client.put(path, json={"version": 0, "action": "start"}).json
+        self.save(show, [self.cue("Edited", kind="video", duration=40, assetId=asset["id"])])
+        self.assertEqual(self.guest.get(show["url"] + "media").json["cues"][0]["duration"], 3600)
+        report = {"id": "local-screen-1234", "position": 0, "ready": False, "blocked": False, "visible": True,
+                  "error": "Choose local file", "localMedia": {"required": 1, "selected": 0}}
+        self.assertEqual(self.guest.post(show["url"] + "report", json=report).status_code, 200)
+        self.assertEqual(self.client.get(path).json["screens"][0]["requiredLocal"], 1)
+        self.assertEqual(self.guest.post(show["url"] + "report", json={**report, "localMedia": {"required": -1}}).status_code, 400)
+        self.client.put(path, json={"version": started["version"], "action": "revoke"})
+        self.assertEqual(self.guest.get(show["url"] + "media").status_code, 404)
+
     def test_notes_markers_emergency_controls_calibration_and_screen_reports(self):
         show = self.save(self.create(), [self.cue(duration=100, note="Private conductor instruction", marker=True)]).json
         path = f"/presentations/api/shows/{show['id']}/live"

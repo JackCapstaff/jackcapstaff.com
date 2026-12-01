@@ -88,6 +88,10 @@ label { display: grid; gap: 5px; margin: 8px 0; }
 .audience #connection-status { position: fixed; top: 0; right: 0; z-index: 5; margin: 0; padding: 8px; background: #222; }
 .audience #connection-status:empty { display: none; }
 .audience #allow-playback { position: fixed; left: 12px; bottom: 12px; z-index: 6; }
+.audience #open-local-media { position: fixed; right: 12px; bottom: 12px; z-index: 6; }
+#local-media-panel { position: fixed; inset: 5vh 5vw; z-index: 20; background: var(--panel); border: 1px solid var(--line); padding: 20px; overflow: auto; }
+.local-media-row { border-top: 1px solid var(--line); padding: 12px 0; }
+#local-media-status[data-error=true] { color: #ffb0a5; }
 .output-overlay { position: absolute; inset: 0; z-index: 10; pointer-events: none; display: grid; place-items: center; font-size: 3cqh; }
 .output-overlay[data-pattern=grid] { background: repeating-linear-gradient(0deg, transparent 0 9.8%, #fff 9.8% 10%), repeating-linear-gradient(90deg, #000 0 9.8%, #fff 9.8% 10%); color: #fff; }
 .output-overlay[data-pattern=bars] { background: linear-gradient(90deg, #fff 0 14.28%, #ff0 14.28% 28.56%, #0ff 28.56% 42.84%, #0f0 42.84% 57.12%, #f0f 57.12% 71.4%, #f00 71.4% 85.68%, #00f 85.68%); }

@@ -19,6 +19,68 @@ Administrators and explicitly assigned show operators can open **Media Centre** 
 not a video-file exporter; it can link visual cues to click-track sections.
 Each admin manages their own presentations and reusable media library.
 
+### Adding existing click tracks to a concert
+
+In the concert editor, choose a **Concert interval placeholder**, then select a
+**Saved click track** and choose **Add click track as concert item**. This saves
+the current concert title/order, creates an ordinary editable presentation set
+linked to that track and appends it to the concert. This also works for the first
+item of a new, empty concert; no dummy presentation is needed. **Reload saved
+tracks** refreshes the chooser after editing tracks in another tab.
+
+The generated set initially holds the concert logo throughout the complete
+musical track. Its sections join the same concert transport as music-linked
+presentation sets; normal pedal-held intervals remain between items. Reorder or
+remove it with the existing set controls. Removing it from the concert keeps the
+generated presentation and original click track.
+
+Open the generated set's editor to add a video/image timeline and musical
+events. Click-track video drafts are **not automatically converted or imported**:
+add the desired media and map its source times in **Music links**. The original
+saved click track is not modified or duplicated. If its musical sections change,
+review/reload the music link before saving or broadcasting. Existing frozen
+broadcasts and known-good performance snapshots remain unchanged.
+
+### Large local videos on a separate audience computer
+
+Local video selection avoids uploading or streaming the video; it does **not**
+remove the website connection needed for remote live control.
+
+1. If the media already exists as a video/YouTube cue, keep that cue and its
+   source-time mappings. Otherwise, in the set editor's library choose
+   **Register local-only video (no upload)**. It reads browser-playable metadata
+   and stores only the file name and duration, not its contents or filesystem
+   path. Add the reference to the picture lane, set its in point/duration, map
+   musical events and save. Local references have no Cloudinary 100 MB /
+   three-minute upload limits; the 24-hour timeline limit still applies.
+2. Copy the file to the actual audience/output computer before the concert.
+   For OneDrive use **Always keep on this device** and wait for download; an
+   online-only placeholder still requires internet.
+3. Open the audience link there and choose **Local video setup (L)**, then
+   **Load saved / on-air video list**. Select the corresponding local file for
+   each source. Existing videos and YouTube cues can use an optional local
+   replacement; local-only references require one on every output computer.
+   The file must contain all the cue excerpts. Duration checks cannot prove it
+   is the same edit: verify content and source zero manually before performing.
+4. Hide setup before performance (press **L** to reopen). The chosen files stay
+   available only in that tab and are never uploaded. Reloading requires file
+   selection again. Selecting a file here does not change the conductor's
+   computer or another audience computer.
+5. Rehearse playback and sound on the output computer. The controller's screen
+   monitor reports **LOCAL VIDEO MISSING** for required unselected files and
+   shows how many local files are selected. Browser codec support, autoplay
+   permissions, disk availability and device performance still apply.
+
+Live control/heartbeat messages still travel via the website. A low-bandwidth
+connection can therefore control locally stored video, but a complete internet
+outage still invokes the existing audience safety blackout; being on the same
+Wi-Fi alone does not provide an offline server/relay. This is not a two-computer
+offline synchronization system. The separate offline export below remains
+independent visual playback and currently accepts uploaded media, not local-only
+video references or locally selected replacements. Existing standalone Click
+Tracks also has local-file video support in its video builder; that tab's local
+file is not automatically sent to a different audience computer.
+
 ### Concert operation and reliability
 
 - Run **Media checks** in the controller before doors open. It compiles nested

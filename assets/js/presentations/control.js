@@ -59,7 +59,9 @@ function cueCard(cue) {
   button.dataset.cue = cue.id;
   button.setAttribute('aria-label', 'Go to ' + cue.name);
   const thumbnail = element('div', undefined, 'cue-thumbnail');
-  if (cue.kind === 'image' || cue.kind === 'youtube') {
+  if (cue.asset?.localOnly) {
+    thumbnail.textContent = 'Local video: select file on audience computer';
+  } else if (cue.kind === 'image' || cue.kind === 'youtube') {
     const image = element('img');
     image.alt = '';
     image.loading = 'lazy';
@@ -138,8 +140,9 @@ function navigation(position) {
 function renderScreens() {
   const reports = state.screens || [];
   $('screen-reports').replaceChildren(...reports.map(report => element('li',
-    `${report.id.slice(0, 8)}: ${Date.now() / 1000 - report.seen > 6 ? 'STALE / disconnected' : !report.visible ? 'Hidden tab' :
-      report.blocked ? 'Autoplay blocked' : report.ready ? 'Ready' : 'Loading / failed'} · ${report.position.toFixed(1)}s${report.error ? ' · ' + report.error : ''}`)));
+    `${report.id.slice(0, 8)}: ${Date.now() / 1000 - report.seen > 6 ? 'STALE / disconnected' : report.requiredLocal ? 'LOCAL VIDEO MISSING' : !report.visible ? 'Hidden tab' :
+      report.blocked ? 'Autoplay blocked' : report.ready ? 'Ready' : 'Loading / failed'} · ${report.position.toFixed(1)}s` +
+      `${report.selectedLocal ? ' · ' + report.selectedLocal + ' local video(s) selected' : ''}${report.error ? ' · ' + report.error : ''}`)));
   if (!reports.length) $('screen-reports').append(element('li', 'No audience screen has reported yet.'));
 }
 function accept(value) {

@@ -13,6 +13,8 @@
     <div id="concert-settings" hidden>
       <p class="hint">Arrange saved presentations below. Each keeps its own editor. The latest saved sets are compiled when you start the concert; intervals display this logo and wait for Next. Empty timelines only: remove existing cues before switching to concert mode.</p>
       <div class="toolbar"><label>Presentation / set <select id="concert-set"></select></label><button id="add-concert-set">Add set</button></div>
+      <div class="toolbar"><label>Saved click track <select id="concert-track"></select></label><button id="add-concert-track">Add click track as concert item</button><button id="reload-concert-tracks">Reload saved tracks</button></div>
+      <p class="hint">Choose a concert placeholder first. Adding a click track saves the concert's current title and set order, creates a new editable set and appends it. It initially holds the concert logo while the complete track plays; intervals still wait for the pedal. Open that set to add videos or other visuals and map their musical events. Existing click-track video drafts are not automatically copied. Review changed track sections in the set's Music links before broadcasting.</p>
       <ol id="concert-sets"></ol>
       <label>Concert interval placeholder <select id="concert-placeholder"><option value="">Choose an image from the library</option></select></label>
       <button id="load-concert-preview">Load saved concert preview</button>
@@ -86,6 +88,10 @@
         </div>
       </details>
       <p class="hint">Cloudinary uploads: up to 100 MB each, videos up to 3 minutes. Your plan may allow less. Files are publicly accessible by their media URL.</p>
+      <label>Register local-only video (no upload)
+        <input id="local-video-file" type="file" accept=".mp4,.webm,.mov">
+      </label>
+      <p class="hint">Saves only the file name and duration in your library, without the file itself. No Cloudinary size / three-minute upload limits; up to 24 hours. Every audience computer must choose its downloaded copy under Local video setup. OneDrive: choose "Always keep on this device" and wait for download. Use the same video edit/time zero on all devices.</p>
       <form id="youtube-form">
         <label>YouTube name <input id="youtube-name" maxlength="255" value="YouTube video" required></label>
         <label>YouTube link <input id="youtube-url" type="url" required placeholder="https://youtu.be/…"></label>

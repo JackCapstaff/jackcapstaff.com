@@ -32,7 +32,7 @@ KINDS = {".jpg": "image", ".jpeg": "image", ".png": "image", ".webp": "image",
 
 @presentations_bp.before_request
 def admin_only():
-    if request.endpoint in ("presentations.watch", "presentations.watch_state", "presentations.screen_report"):
+    if request.endpoint in ("presentations.watch", "presentations.watch_state", "presentations.screen_report", "presentations.watch_media"):
         return
     if not current_user.is_authenticated:
         if "/api/" in request.path:
@@ -577,6 +577,51 @@ def duplicate(show_id):
     return response_json(show_json(duplicate_show)), 201
 
 
+@presentations_bp.post("/api/shows/<int:show_id>/track-items")
+def concert_track_item(show_id):
+    concert = own(show_id)
+    data = body()
+    if type(data.get("revision")) is not int or data["revision"] != concert.revision:
+        abort(409, description="The concert changed. Reload before adding a click track.")
+    programme = data.get("programme", concert.programme)
+    if (concert.cues or concert.music or not isinstance(programme, dict)
+            or not isinstance(programme.get("sets"), list) or len(programme["sets"]) >= 50):
+        abort(400, description="Use a concert programme with room for another item (maximum 50 items), not a standalone timeline.")
+    title = text(data.get("title", concert.title), "Concert title", 255)
+    track_id = data.get("trackId")
+    track = current_app.ClickTrack.query.filter_by(id=track_id, user_id=concert.user_id).first() if type(track_id) is int else None
+    if track is None or not track.sections:
+        abort(400, description="Choose a non-empty saved click track from your account.")
+    if data.get("signature") != music_signature(track):
+        abort(409, description="This click track changed. Reload tracks and review before adding it.")
+    # A track item is an ordinary editable set, so existing concert compilation,
+    # musical controls, revisions and snapshot restoration all follow one path.
+    cue_id = uuid.uuid4().hex
+    cues = clean_cues([{"id": cue_id, "name": track.title[:120], "lane": "picture", "kind": "image",
+        "assetId": programme.get("placeholderId"), "start": 0, "duration": 0.1,
+        "transition": "cut", "fade": 0, "fadeOut": 0, "advance": "manual", "offset": 0, "volume": 0, "muted": True}])
+    model = current_app.StudioPresentation
+    item = model(user_id=concert.user_id, title=track.title, cues=cues, token=secrets.token_urlsafe(32), live={})
+    item.music = clean_music({"trackId": track.id, "signature": music_signature(track),
+        "events": [{"id": uuid.uuid4().hex, "section": 0, "bar": 1, "beat": 1, "cueId": cue_id, "mode": "hold"}],
+        "holds": {}}, item, cues)
+    current_app.db.session.add(item)
+    current_app.db.session.flush()
+    programme = clean_programme({**programme, "sets": [*programme["sets"], item.id]}, concert)
+    history = list(concert.history or [])
+    if not any(version["revision"] == concert.revision for version in history):
+        history.append(author_version(concert))
+    changed = current_app.db.session.execute(update(model).where(model.id == concert.id,
+        model.revision == data["revision"]).values(title=title, programme=programme, revision=concert.revision + 1,
+            history=history[-20:], updated_at=datetime.utcnow())).rowcount
+    if not changed:
+        current_app.db.session.rollback()
+        abort(409, description="The concert changed while adding this track. Reload and retry.")
+    current_app.db.session.commit()
+    current_app.db.session.expire_all()
+    return response_json({"show": show_json(own(show_id)), "item": show_json(item)}), 201
+
+
 @presentations_bp.get("/api/music-tracks")
 def music_tracks():
     return response_json({"tracks": [{**track.to_dict(), "signature": music_signature(track)}
@@ -663,6 +708,19 @@ def youtube_asset():
         abort(400, description="Enter a valid HTTPS YouTube video link.")
     asset = current_app.PresentationAsset(user_id=current_user.id,
         name=text(data.get("name", "YouTube video"), "Media name", 255), kind="youtube", url=video_id)
+    current_app.db.session.add(asset)
+    current_app.db.session.commit()
+    return response_json(asset.to_dict()), 201
+
+
+@presentations_bp.post("/api/assets/local-video")
+def local_video_asset():
+    data = body()
+    name = text(data.get("name"), "Local video file name", 255)
+    if KINDS.get(os.path.splitext(name)[1].lower()) != "video":
+        abort(400, description="Choose an MP4, WebM or MOV video file.")
+    asset = current_app.PresentationAsset(user_id=current_user.id, name=name, kind="video",
+        url="local:" + uuid.uuid4().hex, duration=number(data.get("duration"), "Video duration", 0.1, 86400))
     current_app.db.session.add(asset)
     current_app.db.session.commit()
     return response_json(asset.to_dict()), 201
@@ -915,6 +973,14 @@ def watch_state(token):
     return response_json({**state, "waiting": waiting})
 
 
+@presentations_bp.get("/watch/<token>/media")
+def watch_media(token):
+    show = current_app.StudioPresentation.query.filter_by(token=token).first_or_404()
+    compiled = show.live["show"] if show.live.get("active") else snapshot(show)
+    return response_json({"cues": [{key: cue[key] for key in ("id", "name", "kind", "asset", "offset", "duration") if key in cue}
+                                   for cue in compiled["cues"] if cue["kind"] in ("video", "youtube")]})
+
+
 @presentations_bp.post("/watch/<token>/report")
 def screen_report(token):
     show = current_app.StudioPresentation.query.filter_by(token=token).first_or_404()
@@ -931,6 +997,14 @@ def screen_report(token):
     if not isinstance(error, str) or len(error) > 500:
         abort(400, description="Screen error must be text up to 500 characters.")
     report["error"] = error
+    local = data.get("localMedia", {})
+    if not isinstance(local, dict):
+        abort(400, description="Local media status must be an object.")
+    for key in ("required", "selected"):
+        value = local.get(key, 0)
+        if type(value) is not int or not 0 <= value <= 5000:
+            abort(400, description="Local media counts must be between 0 and 5000.")
+        report[key + "Local"] = value
     reports = {key: value for key, value in (show.reports or {}).items() if report["seen"] - value["seen"] < 30}
     if screen_id not in reports and len(reports) >= 16:
         abort(429, description="At most 16 audience screens can report status.")

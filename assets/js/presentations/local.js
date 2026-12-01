@@ -80,6 +80,7 @@ $('cache-local').onclick = async () => {
   controls(true);
   anchor(); playing = false;
   try {
+    if (show.cues.some(cue => cue.asset?.localOnly)) throw new Error('This show contains local-only video references. Select files in the online audience view, or use uploaded media for this offline export tool.');
     if (!window.caches) throw new Error('Device caching requires HTTPS and browser storage access.');
     const cache = await caches.open(cacheName);
     let total = 0, count = 0;
@@ -118,6 +119,7 @@ $('download-local').onclick = async () => {
   if (busy) return;
   controls(true);
   try {
+    if (show.cues.some(cue => cue.asset?.localOnly)) throw new Error('Local-only video references cannot be included by this export tool. They require file selection on the live audience computer.');
     if (internet.length) throw new Error('Replace YouTube cues with legally obtained uploaded videos before exporting an offline show.');
     if (!window.caches && originals.length) throw new Error('Cache media over HTTPS first.');
     const cache = originals.length ? await caches.open(cacheName) : null;

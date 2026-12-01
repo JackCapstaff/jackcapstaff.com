@@ -66,6 +66,10 @@ export class PresentationPlayer {
         this.error(cue.name + ': ' + message);
       }
     };
+    if (cue.asset?.localOnly) {
+      fail('Local video required on this output device. Open Local video setup and choose the downloaded file.');
+      return layer;
+    }
     if (cue.kind === 'text') {
       node.classList.add('caption', cue.position);
       node.style.color = cue.color;

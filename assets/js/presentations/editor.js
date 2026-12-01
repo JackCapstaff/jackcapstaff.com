@@ -2,6 +2,7 @@ import { $, api, config, duration, element, limitPosition, message, overlapError
 import { PresentationPlayer } from './player.js';
 import { setupPreflight } from './preflight.js';
 import { folderFiles, powerpointFiles } from './import.js';
+import { readLocalVideo } from './local-media.js';
 
 let show = null, assets = [], selected = null, dirty = false, formDirty = false, editVersion = 0, compiledShow = null;
 let preview = { position: 0, playing: false, at: performance.now() };
@@ -210,7 +211,8 @@ function renderAssets() {
       image.alt = '';
       card.append(image);
     }
-    card.append(element('div', asset.name), element('p', asset.kind + (asset.duration ? ' · ' + asset.duration.toFixed(1) + 's' : ''), 'hint'));
+    card.append(element('div', asset.name), element('p', asset.kind + (asset.duration ? ' · ' + asset.duration.toFixed(1) + 's' : '') +
+      (asset.localOnly ? ' · Local file required on each audience device' : ''), 'hint'));
     const button = element('button', 'Add to ' + (asset.kind === 'audio' ? 'audio' : 'picture'));
     button.onclick = () => {
       const lane = asset.kind === 'audio' ? 'audio' : 'picture';
@@ -223,7 +225,8 @@ function renderAssets() {
         message('Remove this media from the timeline and save before deleting it.', true);
         return;
       }
-      if (!confirm('Permanently delete this media from Cloudinary and your library?')) return;
+      if (!confirm(asset.localOnly ? 'Delete this local video reference? Files on your devices are not deleted.'
+        : 'Permanently delete this media from Cloudinary and your library?')) return;
       try {
         await api('assets/' + asset.id, 'DELETE', {});
         assets = assets.filter(item => item.id !== asset.id);
@@ -256,6 +259,12 @@ function renderProgramme() {
   }
   $('concert-placeholder').value = show.programme?.placeholderId || '';
   $('concert-set').replaceChildren();
+  $('concert-track').replaceChildren();
+  for (const track of musicTracks) {
+    const option = element('option', track.title);
+    option.value = track.id;
+    $('concert-track').append(option);
+  }
   for (const item of availableShows.filter(item => item.id !== show.id)) {
     const option = element('option', item.title);
     option.value = item.id;
@@ -465,6 +474,43 @@ $('add-concert-set').onclick = () => {
   changed();
   renderProgramme();
 };
+$('add-concert-track').onclick = async () => {
+  if (formDirty || !show.programme) { message('Apply cue changes and choose concert mode before adding a click track.', true); return; }
+  const track = musicTracks.find(track => track.id === Number($('concert-track').value));
+  if (!track) { message('Save a click track first, then reload this editor.', true); return; }
+  const button = $('add-concert-track');
+  button.disabled = true;
+  const version = editVersion;
+  try {
+    const added = await api('shows/' + config.id + '/track-items', 'POST',
+      { revision: show.revision, title: $('show-title').value, programme: show.programme, trackId: track.id, signature: track.signature });
+    availableShows.push(added.item);
+    if (editVersion === version) {
+      show = added.show;
+      dirty = false;
+      lastEdit = editSnapshot();
+      undo.length = redo.length = 0;
+      historyButtons();
+      concertPreview = { cues: [] };
+      renderProgramme();
+      message('Click track added and concert saved. Open its set below to add visuals; save the set before broadcasting.');
+    } else {
+      show.revision = added.show.revision;
+      if (show.programme) show.programme.sets.push(added.item.id);
+      changed();
+      renderProgramme();
+      message('Click track added to the saved concert. Your newer local edits are still unsaved.');
+    }
+  } catch (error) { message('Could not add click track: ' + error.message, true); }
+  finally { button.disabled = false; }
+};
+$('reload-concert-tracks').onclick = async () => {
+  try {
+    ({ tracks: musicTracks } = await api('music-tracks'));
+    renderProgramme();
+    message('Saved click-track list refreshed.');
+  } catch (error) { message('Could not reload click tracks: ' + error.message, true); }
+};
 $('concert-placeholder').onchange = () => {
   show.programme.placeholderId = Number($('concert-placeholder').value) || null;
   changed();
@@ -480,7 +526,7 @@ $('load-concert-preview').onclick = async () => {
 };
 function uploadControls(busy) {
   uploading = busy;
-  for (const id of ['media-files', 'media-folder', 'powerpoint-file', 'run-import', 'import-select-all',
+  for (const id of ['media-files', 'media-folder', 'powerpoint-file', 'local-video-file', 'run-import', 'import-select-all',
     'import-select-none', 'import-to-timeline', 'import-image-duration']) $(id).disabled = busy;
   $('run-import').disabled = busy || !importItems.some(item => item.checkbox.checked && !item.asset);
   for (const item of importItems) item.checkbox.disabled = busy || !!item.asset;
@@ -565,6 +611,25 @@ $('powerpoint-file').onchange = event => {
 $('media-folder').onchange = event => {
   const files = [...event.target.files];
   if (files.length) prepareImport(() => folderFiles(files));
+};
+$('local-video-file').onchange = async event => {
+  const file = event.target.files[0];
+  if (!file || uploading) return;
+  uploadControls(true);
+  let media;
+  try {
+    message('Reading video metadata locally. No upload...');
+    media = await readLocalVideo(file);
+    const asset = await api('assets/local-video', 'POST', { name: file.name, duration: media.duration });
+    assets.unshift(asset);
+    renderAssets();
+    message('Local-only video reference saved. Add it to the timeline and save; choose the downloaded file on each audience computer.');
+  } catch (error) { message('Could not register local video: ' + error.message, true); }
+  finally {
+    if (media) URL.revokeObjectURL(media.url);
+    $('local-video-file').value = '';
+    uploadControls(false);
+  }
 };
 for (const [id, checked] of [['import-select-all', true], ['import-select-none', false]]) {
   $(id).onclick = () => {

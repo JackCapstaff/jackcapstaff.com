@@ -465,6 +465,7 @@ def init_models(db):
 
         def to_dict(self):
             return {'id': self.id, 'name': self.name, 'kind': self.kind,
+                    'localOnly': self.url.startswith('local:'),
                     'url': self.url, 'duration': self.duration}
 
     class StudioPresentation(db.Model):

@@ -3,6 +3,7 @@ import { PresentationPlayer } from './player.js';
 
 async function checkAsset(cues, signal) {
   const cue = cues[0];
+  if (cue.asset?.localOnly) return 'Warning: local-only video. Choose and rehearse its downloaded copy on EVERY audience/output computer; controller checks cannot verify those files.';
   if (!cue.asset?.url) throw new Error('Missing library media. Re-add the asset to this cue.');
   const host = element('div', undefined, 'preflight-probe');
   host.setAttribute('aria-hidden', 'true');

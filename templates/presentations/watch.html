@@ -13,6 +13,16 @@
   <p id="player-status" role="status">Connecting to presentation…</p>
   <p id="connection-status" role="status"></p>
   <button id="allow-playback" hidden>Allow media playback and sound</button>
+  <button id="open-local-media">Local video setup (L)</button>
+  <section id="local-media-panel" hidden>
+    <h1>Local video on this output computer</h1>
+    <p>Choose downloaded files from this computer or a synced OneDrive folder. Nothing is uploaded. File access lasts for this tab only; choose files again after reload. Use the exact same video edit/time zero as the source, including for YouTube replacements.</p>
+    <p>This avoids streaming video, not the live-control connection: the existing audience safety blackout still applies when the controller/server connection is lost. For no internet at all, use the independent offline show instead.</p>
+    <button id="load-local-media">Load saved / on-air video list</button>
+    <div id="local-media-files"></div>
+    <p id="local-media-status" role="status" aria-live="polite"></p>
+    <button id="close-local-media">Hide setup for performance (press L to reopen)</button>
+  </section>
   <script>window.PRESENTATION_CONFIG = {{ {'stateUrl': state_url, 'reportUrl': report_url} | tojson }};</script>
   <script type="module" src="{{ url_for('static', filename='js/presentations/watch.js') }}"></script>
 </body>
