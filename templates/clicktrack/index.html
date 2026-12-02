@@ -46,6 +46,7 @@
       {% if offline %}
         <span class="muted small" id="offline-copy-status"></span>
         <button class="btn small ghost" id="btn-remove-offline">Remove offline copy</button>
+        <a class="small" id="offline-login" href="{{ url_for('login', next=url_for('clicktrack.clicktrack_index')) }}">Log in / open online tracks (internet required)</a>
       {% elif current_user.is_authenticated %}
         <span class="muted small" title="Tracks are saved to your account">☁ {{ current_user.username }}</span>
       {% else %}
@@ -96,6 +97,14 @@
       <button class="btn small primary" id="btn-start-fullscreen">Start fullscreen</button>
       <button class="btn small" id="btn-fullscreen">Fullscreen performance</button>
       {% include "clicktrack/performance_options.html" %}
+      <div class="stage-tool-row">
+        {% if offline or not current_user.is_authenticated %}
+        <a class="btn small" id="performance-login" href="{{ url_for('login', next=url_for('clicktrack.clicktrack_index') if offline else request.path) }}">Log in{% if offline %} / open online tracks{% endif %}</a>
+        {% if offline %}<span class="muted small">Internet required. Leaves offline playback; your offline copy is kept.</span>{% endif %}
+        {% else %}
+        <span class="muted small" id="performance-account">Signed in as {{ current_user.username }}</span>
+        {% endif %}
+      </div>
     </div>
     <div class="perform-layout" id="perform-layout">
     <section class="stage" id="stage">

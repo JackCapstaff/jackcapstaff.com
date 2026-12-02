@@ -6,6 +6,82 @@ from pathlib import Path
 
 @unittest.skipUnless(importlib.util.find_spec("playwright"), "Playwright is not installed")
 class ClickTrackBrowserTests(unittest.TestCase):
+    def test_offline_performer_can_log_in_from_fullscreen(self):
+        from urllib.parse import urlsplit
+        from jinja2 import ChoiceLoader, DictLoader
+        from playwright.sync_api import Error, sync_playwright
+        from test_clicktrack import ClickTrackStorageTests
+
+        fixture = ClickTrackStorageTests()
+        fixture.setUpClass()
+        fixture.setUp()
+        old_loader = fixture.app.jinja_loader
+        fixture.app.jinja_loader = ChoiceLoader([
+            DictLoader({"base.html": "{% block main_content %}{% endblock %}"}),
+            old_loader,
+        ])
+        fixture.app.jinja_env.cache.clear()
+        try:
+            with fixture.app.app_context():
+                user = fixture.models["User"].query.filter_by(username="test").one()
+                user.set_password("performer-login-test")
+                fixture.db.session.commit()
+            guest = fixture.app.test_client()
+            with sync_playwright() as playwright:
+                try:
+                    browser = playwright.chromium.launch(headless=True, channel="chrome")
+                except Error as error:
+                    self.skipTest(f"Chrome is unavailable: {error}")
+                context = browser.new_context(viewport={"width": 1280, "height": 900})
+
+                def route_request(route):
+                    request = route.request
+                    parsed = urlsplit(request.url)
+                    path = parsed.path + (("?" + parsed.query) if parsed.query else "")
+                    response = guest.open(path, method=request.method, data=request.post_data_buffer,
+                                          content_type=request.headers.get("content-type"))
+                    headers = {"content-type": response.content_type}
+                    if "Location" in response.headers:
+                        headers["location"] = response.headers["Location"]
+                    route.fulfill(status=response.status_code, body=response.data, headers=headers)
+                    response.close()
+
+                context.route("https://clicktrack.test/**", route_request)
+                page = context.new_page()
+                page.goto("https://clicktrack.test/live/offline/")
+                self.assertTrue(page.locator("#offline-login").is_visible())
+                page.evaluate("""() => localStorage.setItem('clicktrack.offline-show.v1', JSON.stringify({
+                    prepared: Date.now(),
+                    track: {id: 'offline-test', title: 'Prepared concert', sections: [
+                        {name: 'Opening', bpm: 120, bars: 4, num: 4, den: 4}
+                    ]}
+                }))""")
+                snapshot = page.evaluate("localStorage.getItem('clicktrack.offline-show.v1')")
+                page.reload()
+                login = page.locator("#performance-login")
+                self.assertTrue(login.is_visible())
+                page.click("#btn-fullscreen")
+                page.wait_for_function("!!document.fullscreenElement")
+                self.assertTrue(page.locator(".ct-top").is_hidden())
+                self.assertTrue(login.is_visible())
+                login.click()
+                page.wait_for_url("**/login?next=/live/")
+                self.assertEqual(page.locator('input[name="next"]').input_value(), "/live/")
+                page.fill("#identifier", "test")
+                page.fill("#password", "performer-login-test")
+                page.locator('input[type="submit"]').click()
+                page.wait_for_url("https://clicktrack.test/live/")
+                self.assertEqual(page.locator("#performance-account").text_content(), "Signed in as test")
+                self.assertEqual(page.locator("#performance-login").count(), 0)
+                self.assertEqual(page.evaluate("localStorage.getItem('clicktrack.offline-show.v1')"), snapshot)
+                context.close()
+                browser.close()
+        finally:
+            fixture.app.jinja_loader = old_loader
+            fixture.app.jinja_env.cache.clear()
+            fixture.tearDown()
+            fixture.tearDownClass()
+
     def test_admin_publishes_track_for_read_only_performer(self):
         from urllib.parse import urlsplit
         from playwright.sync_api import Error, sync_playwright

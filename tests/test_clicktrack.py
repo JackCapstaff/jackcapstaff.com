@@ -634,6 +634,9 @@ class ClickTrackStorageTests(unittest.TestCase):
                 self.assertIn(b'id="rehearsal-play"', response.data)
                 self.assertIn(b'id="pref-beat-visual"', response.data)
                 self.assertIn(b'id="d-pendulum"', response.data)
+                self.assertIn(b'id="performance-login" href="/login?next=/live/"', response.data)
+                self.assertIn(b"Internet required. Leaves offline playback; your offline copy is kept.", response.data)
+                self.assertNotIn(b'id="performance-account"', response.data)
                 self.assertNotIn(self.payload["title"].encode(), response.data)
         guest = self.app.test_client()
         self.assertEqual(guest.get("/clicktrack/api/tracks").status_code, 401)
@@ -664,6 +667,11 @@ class ClickTrackStorageTests(unittest.TestCase):
         self.assertIn(b'id="builder-preview"', response.data)
         self.assertIn(b'Score bars skipped before the next hit', response.data)
         self.assertIn(b'id="builder-skip-help"', response.data)
+
+    def test_perform_controls_show_signed_in_account_instead_of_login(self):
+        response = self.client.get("/clicktrack/")
+        self.assertIn(b'id="performance-account">Signed in as test</span>', response.data)
+        self.assertNotIn(b'id="performance-login"', response.data)
 
     def test_practice_video_is_separate_from_pre_show_audio_test(self):
         response = self.client.get("/clicktrack/")

@@ -12,6 +12,12 @@ login. Tool headers link back to the home screen.
 Existing `/live/` and `/clicktrack/` links still open Click Tracks directly;
 presentation editor, controller and audience URLs are unchanged.
 
+The Click Tracks **Perform** controls show your signed-in account, including in
+fullscreen. The offline player instead offers **Log in / open online tracks**.
+This needs internet, leaves offline playback and returns to online Click Tracks
+after login. Your prepared offline copy is kept; signing in does not upload or
+replace it.
+
 ## Media Centre
 
 Administrators and explicitly assigned show operators can open **Media Centre** from Performance Studio home or visit
