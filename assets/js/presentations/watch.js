@@ -8,6 +8,27 @@ let state = null, received = 0, lastSuccess = 0, ended = false, latency = 0;
 const screenId = [...crypto.getRandomValues(new Uint8Array(16))].map(value => value.toString(16).padStart(2, '0')).join('');
 let outputPosition = 0;
 let resolvedShow = { cues: [] };
+let windowed = false;
+function fullscreenState() {
+  const active = !!document.fullscreenElement;
+  document.body.classList.toggle('audience-fullscreen', active);
+  $('audience-fullscreen').hidden = active || windowed;
+}
+async function enterFullscreen() {
+  windowed = false;
+  $('fullscreen-status').textContent = '';
+  try {
+    if (!document.documentElement.requestFullscreen) throw new Error('Fullscreen is unavailable in this browser. Use its fullscreen command (F11 on Windows) or continue in a window.');
+    await document.documentElement.requestFullscreen();
+    fullscreenState();
+  } catch (error) {
+    $('fullscreen-status').textContent = 'Could not enter fullscreen: ' + error.message;
+    fullscreenState();
+  }
+}
+$('start-fullscreen').onclick = enterFullscreen;
+$('continue-windowed').onclick = () => { windowed = true; fullscreenState(); };
+document.addEventListener('fullscreenchange', fullscreenState);
 const local = new LocalMedia($('local-media-files'), $('local-media-status'), () => {
   if (state) resolvedShow = local.resolve(state.show);
 });
@@ -15,10 +36,16 @@ local.render();
 function toggleSetup(open) {
   $('local-media-panel').hidden = !open;
   $('open-local-media').hidden = !open;
+  document.body.classList.toggle('audience-setup', open);
 }
 $('open-local-media').onclick = () => toggleSetup(true);
 $('close-local-media').onclick = () => toggleSetup(false);
 window.addEventListener('keydown', event => {
+  if (event.code === 'KeyF' && !event.repeat && !event.ctrlKey && !event.metaKey && !event.altKey &&
+    !event.target.closest('input,textarea,select')) {
+    event.preventDefault();
+    enterFullscreen();
+  }
   if (event.code === 'KeyL' && !event.repeat && !event.ctrlKey && !event.metaKey && !event.altKey &&
     !event.target.closest('input,textarea,select')) {
     event.preventDefault();

@@ -78,6 +78,31 @@ class ConcertToolsBrowserTests(unittest.TestCase):
         data[end:end] = duration
         return {"name": "Snowman.webm", "mimeType": "video/webm", "buffer": bytes(data)}
 
+    def test_public_fullscreen_entry_exit_setup_and_windowed_fallback(self):
+        self.page.goto("https://studio.test" + self.show["url"])
+        self.assertTrue(self.page.locator("#start-fullscreen").is_visible())
+        self.page.click("#start-fullscreen")
+        self.page.wait_for_function("document.fullscreenElement === document.documentElement")
+        self.assertTrue(self.page.locator("#audience-fullscreen").is_hidden())
+        self.assertTrue(self.page.locator("#open-local-media").is_hidden())
+        self.assertEqual(self.page.locator("#preview").evaluate("node => getComputedStyle(node).cursor"), "none")
+        self.page.keyboard.press("KeyL")
+        self.assertTrue(self.page.locator("#local-media-panel").is_visible())
+        self.page.click("#close-local-media")
+        self.page.evaluate("document.exitFullscreen()")
+        self.page.wait_for_function("!document.fullscreenElement && !document.querySelector('#audience-fullscreen').hidden")
+        self.page.click("#continue-windowed")
+        self.assertTrue(self.page.locator("#audience-fullscreen").is_hidden())
+        self.page.keyboard.press("KeyF")
+        self.page.wait_for_function("!!document.fullscreenElement")
+        self.page.evaluate("document.exitFullscreen()")
+        self.page.wait_for_function("!document.fullscreenElement")
+        self.page.evaluate("() => { document.documentElement.requestFullscreen = () => Promise.reject(new Error('Permission denied')); }")
+        self.page.click("#start-fullscreen")
+        self.page.wait_for_function("document.querySelector('#fullscreen-status').textContent.includes('Permission denied')")
+        self.assertTrue(self.page.locator("#continue-windowed").is_visible())
+        self.assertEqual(self.errors, [])
+
     def test_import_existing_track_into_new_concert_and_play_compiled_music(self):
         self.fixture.client.post("/live/api/tracks", json={"title": "Snowman score", "sections": [
             {"name": "Opening", "bars": 1, "num": 4, "bpm": 120, "countIn": 0, "advance": "manual"}]})

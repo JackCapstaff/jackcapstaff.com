@@ -43,6 +43,15 @@ broadcasts and known-good performance snapshots remain unchanged.
 
 ### Large local videos on a separate audience computer
 
+The public presentation link offers **Start fullscreen** by default. Click it
+once on the output computer to hide browser tabs/address bar; browsers do not
+permit automatic fullscreen without a user gesture. Fullscreen hides the local
+setup button and pointer. Press **L** to open setup, **F** to enter fullscreen,
+or **Esc** to exit (the fullscreen prompt returns). Playback and local file
+selections are preserved. **Continue in window** dismisses the prompt if needed;
+F still works. If browser fullscreen is unavailable, use its own fullscreen
+command (F11 on Windows). Playback-permission and connection errors remain visible.
+
 Local video selection avoids uploading or streaming the video; it does **not**
 remove the website connection needed for remote live control.
 
