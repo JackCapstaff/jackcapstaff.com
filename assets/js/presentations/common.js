@@ -26,6 +26,34 @@ export function element(tag, text, className) {
   if (className) node.className = className;
   return node;
 }
+export function cueThumbnail(cue) {
+  const thumbnail = element('div', undefined, 'cue-thumbnail');
+  if (cue.asset?.localOnly) {
+    thumbnail.textContent = 'Local video';
+  } else if (['image', 'video', 'youtube'].includes(cue.kind) && !cue.asset?.url) {
+    thumbnail.textContent = 'Media unavailable';
+  } else if (cue.kind === 'image' || cue.kind === 'youtube') {
+    const image = element('img');
+    image.alt = '';
+    image.loading = 'lazy';
+    image.src = cue.kind === 'youtube' ? 'https://i.ytimg.com/vi/' + cue.asset.url + '/mqdefault.jpg' : cue.asset.url;
+    image.onerror = () => thumbnail.replaceChildren(element('span', 'Thumbnail unavailable'));
+    thumbnail.append(image);
+  } else if (cue.kind === 'video') {
+    const video = element('video');
+    video.muted = true;
+    video.playsInline = true;
+    video.preload = 'metadata';
+    video.onloadedmetadata = () => { video.currentTime = Math.min(cue.offset, Math.max(0, video.duration - 0.02)); };
+    video.onerror = () => thumbnail.replaceChildren(element('span', 'Video thumbnail unavailable'));
+    video.src = cue.asset.url;
+    thumbnail.append(video);
+  } else {
+    thumbnail.textContent = cue.kind === 'text' ? cue.text : 'Black slide';
+    if (cue.kind === 'text') thumbnail.style.color = cue.color;
+  }
+  return thumbnail;
+}
 export function duration(cues) {
   return Math.max(0, ...cues.map(cue => cue.start + cue.duration));
 }

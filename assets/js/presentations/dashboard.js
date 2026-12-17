@@ -40,11 +40,18 @@ async function load() {
 }
 $('new-show').onsubmit = async event => {
   event.preventDefault();
+  if ($('new-kind').value === 'clicktrack') {
+    location.href = '/live/';
+    return;
+  }
   const button = event.submitter;
   button.disabled = true;
   try {
-    const show = await api('shows', 'POST', { title: $('new-title').value });
+    const show = await api('shows', 'POST', { title: $('new-title').value, kind: $('new-kind').value });
     location.href = show.editUrl;
   } catch (error) { message(error.message, true); button.disabled = false; }
+};
+$('new-kind').onchange = () => {
+  $('new-title').required = $('new-kind').value !== 'clicktrack';
 };
 load();

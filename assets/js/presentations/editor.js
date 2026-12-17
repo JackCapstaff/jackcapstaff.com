@@ -1,4 +1,4 @@
-import { $, api, config, duration, element, limitPosition, message, overlapError } from './common.js';
+import { $, api, config, cueThumbnail, duration, element, limitPosition, message, overlapError } from './common.js';
 import { PresentationPlayer, youtubeDuration } from './player.js';
 import { setupPreflight } from './preflight.js';
 import { folderFiles, powerpointFiles } from './import.js';
@@ -71,12 +71,13 @@ function compiled() {
   return compiledShow;
 }
 function select(id, redraw = true) {
-  if (!canLeaveCue()) return;
+  if (!canLeaveCue()) return false;
   selected = id;
   const cue = show.cues.find(cue => cue.id === id);
   $('cue-empty').hidden = !!cue;
   form.hidden = !cue;
   formDirty = false;
+  $('delete-selected-cue').disabled = !cue;
   if (cue) {
     for (const field of form.elements) {
       if (field.name) field.value = cue[field.name] ?? ({ text: '', fontSize: 6, color: '#ffffff', position: 'bottom' }[field.name] ?? '');
@@ -94,10 +95,50 @@ function select(id, redraw = true) {
     volumeLabel();
   }
   if (redraw) renderTimeline();
-  else document.querySelectorAll('.timeline-cue').forEach(button => button.classList.toggle('selected', button.dataset.id === id));
+  else {
+    document.querySelectorAll('.timeline-cue').forEach(button => button.classList.toggle('selected', button.dataset.id === id));
+    document.querySelectorAll('#editor-slides .cue-card').forEach(button => button.setAttribute('aria-pressed', String(button.dataset.cueId === id)));
+  }
+  return true;
+}
+function focusCueProperties() {
+  const cue = show.cues.find(item => item.id === selected);
+  if (cue && ['video', 'youtube'].includes(cue.kind)) {
+    openVideoSettings();
+    return;
+  }
+  $('cue-properties-panel').scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  form.elements.name.focus({ preventScroll: true });
+}
+function renderSlides() {
+  const list = $('editor-slides');
+  list.replaceChildren();
+  const cues = show.cues.filter(cue => cue.lane === 'picture').sort((a, b) => a.start - b.start);
+  $('editor-slides-empty').hidden = !!cues.length;
+  for (const [index, cue] of cues.entries()) {
+    const button = element('button', undefined, 'cue-card');
+    button.type = 'button';
+    button.dataset.cueId = cue.id;
+    button.setAttribute('aria-pressed', String(cue.id === selected));
+    button.setAttribute('aria-label', `Picture ${index + 1}: ${cue.name}`);
+    const asset = assets.find(item => item.id === cue.assetId);
+    button.append(cueThumbnail({ ...cue, asset }), element('strong', `${index + 1}. ${cue.name}`),
+      element('span', `${cue.start.toFixed(1)}s · ${cue.duration.toFixed(1)}s`));
+    if (cue.note) button.append(element('small', 'Presenter notes'));
+    button.onclick = () => {
+      if (selected !== cue.id && !select(cue.id, false)) return;
+      seekPreview(cue.start);
+    };
+    button.ondblclick = () => {
+      if (selected !== cue.id && !select(cue.id, false)) return;
+      focusCueProperties();
+    };
+    list.append(button);
+  }
 }
 function renderTimeline() {
   if (!show) return;
+  renderSlides();
   const scale = Number($('timeline-zoom').value);
   const end = Math.max(30, duration(show.cues) + 10);
   $('timeline').style.width = Math.max(600, end * scale) + 'px';
@@ -126,8 +167,7 @@ function renderTimeline() {
       button.ondblclick = () => {
         if (selected !== cue.id) select(cue.id, false);
         if (selected !== cue.id) return;
-        $('cue-properties-panel').scrollIntoView({ block: 'nearest', behavior: 'smooth' });
-        form.elements.name.focus({ preventScroll: true });
+        focusCueProperties();
       };
       button.ondragstart = event => {
         event.dataTransfer.setData('application/x-studio-cue', cue.id);
@@ -204,7 +244,7 @@ function add(kind, asset, lane, start) {
     : ['video', 'audio'].includes(kind) ? asset.duration : 5;
   const cue = { id: newId(),
     kind, lane, name: (asset?.name || (kind === 'text' ? 'Text overlay' : 'Black cue')).slice(0, 120),
-    start, duration: seconds || 10, transition: 'cut', fade: Math.min(0.8, seconds || 10), fadeOut: 0,
+    start, duration: seconds || 10, transition: ['video', 'youtube'].includes(kind) ? 'fade' : 'cut', fade: Math.min(0.8, seconds || 10), fadeOut: 0,
     advance: 'auto', offset: 0, volume: 1, muted: kind !== 'audio',
     ...(asset ? { assetId: asset.id } : {}),
     ...(kind === 'text' ? { text: 'Your text here', color: '#ffffff', fontSize: 6, position: 'bottom' } : {}) };
@@ -214,6 +254,7 @@ function add(kind, asset, lane, start) {
     changed();
     formDirty = false;
     select(cue.id);
+    if (['video', 'youtube'].includes(kind)) openVideoSettings();
   } catch (error) { message(error.message, true); }
 }
 async function addAsset(asset, lane, position, bypass) {
@@ -237,14 +278,16 @@ async function addAsset(asset, lane, position, bypass) {
 function endOfLane(lane) { return duration(show.cues.filter(cue => cue.lane === lane)); }
 function renderAssets() {
   $('asset-list').replaceChildren();
-  for (const asset of assets) {
+  const filter = $('asset-filter').value;
+  for (const asset of assets.filter(asset => filter === 'all' || (filter === 'local' ? asset.localOnly :
+    filter === 'video' ? asset.kind === 'video' && !asset.localOnly : asset.kind === filter))) {
     const card = element('div', undefined, 'asset-card');
     card.draggable = true;
     card.dataset.id = asset.id;
     card.ondragstart = event => event.dataTransfer.setData('application/x-studio-asset', String(asset.id));
-    if (asset.kind === 'image') {
+    if (asset.kind === 'image' || asset.kind === 'youtube') {
       const image = element('img');
-      image.src = asset.url;
+      image.src = asset.kind === 'youtube' ? 'https://i.ytimg.com/vi/' + asset.url + '/mqdefault.jpg' : asset.url;
       image.alt = '';
       card.append(image);
     }
@@ -279,12 +322,14 @@ function renderAssets() {
   }
   renderProgramme();
 }
+$('asset-filter').onchange = renderAssets;
 function renderProgramme() {
   if (!show) return;
   $('concert-mode').checked = !!show.programme;
   $('concert-settings').hidden = !show.programme;
   $('music-links-panel').hidden = !!show.programme;
   $('timeline-panel').hidden = !!show.programme;
+  $('slide-organiser').hidden = !!show.programme;
   $('cue-properties-panel').hidden = !!show.programme;
   $('preview-next').textContent = show.programme ? 'Next concert cue' : 'Next picture cue';
   $('concert-placeholder').replaceChildren(element('option', 'Choose an image from the library'));
@@ -296,6 +341,8 @@ function renderProgramme() {
   }
   $('concert-placeholder').value = show.programme?.placeholderId || '';
   $('concert-set').replaceChildren();
+  $('collection-multiple').replaceChildren();
+  $('collection-sources').replaceChildren();
   $('concert-track').replaceChildren();
   for (const track of musicTracks) {
     const option = element('option', track.title);
@@ -306,11 +353,44 @@ function renderProgramme() {
     const option = element('option', item.title);
     option.value = item.id;
     $('concert-set').append(option);
+    const multi = option.cloneNode(true);
+    $('collection-multiple').append(multi);
+    const source = element('button', item.title, 'collection-source');
+    source.type = 'button';
+    source.draggable = true;
+    source.ondragstart = event => event.dataTransfer.setData('application/x-collection-set', String(item.id));
+    source.onclick = () => addCollectionSet(item.id);
+    $('collection-sources').append(source);
+  }
+  for (const asset of assets.filter(item => ['image', 'video', 'youtube'].includes(item.kind))) {
+    const source = element('button', asset.name + ' · ' + asset.kind, 'collection-source');
+    source.type = 'button';
+    source.draggable = true;
+    source.ondragstart = event => event.dataTransfer.setData('application/x-collection-asset', String(asset.id));
+    source.onclick = () => addCollectionAsset(asset);
+    $('collection-sources').append(source);
   }
   $('concert-sets').replaceChildren();
   for (const [index, id] of (show.programme?.sets || []).entries()) {
     const item = availableShows.find(item => item.id === id);
     const row = element('li');
+    row.draggable = true;
+    row.ondragstart = event => {
+      event.stopPropagation();
+      event.dataTransfer.setData('application/x-collection-index', String(index));
+    };
+    row.ondragover = event => event.preventDefault();
+    row.ondrop = event => {
+      event.preventDefault();
+      event.stopPropagation();
+      const source = event.dataTransfer.getData('application/x-collection-index');
+      if (source !== '') {
+        const from = Number(source);
+        const [moved] = show.programme.sets.splice(from, 1);
+        show.programme.sets.splice(index, 0, moved);
+        changed(); renderProgramme();
+      } else dropCollection(event, index);
+    };
     const label = element('a', item?.title || 'Missing presentation');
     if (item) { label.href = item.editUrl; label.target = '_blank'; label.rel = 'noopener'; }
     row.append(label, document.createTextNode(' '));
@@ -332,9 +412,56 @@ function renderProgramme() {
       };
       row.append(button, document.createTextNode(' '));
     }
-    $('concert-sets').append(row);
-  }
-}
+        $('concert-sets').append(row);
+      }
+    }
+    function addCollectionSet(id, index = show.programme?.sets.length) {
+      if (!show.programme || !availableShows.some(item => item.id === id && id !== show.id)) return;
+      if (show.programme.sets.length >= 50) { message('A collection can contain at most 50 items.', true); return; }
+      show.programme.sets.splice(index, 0, id);
+      changed(); renderProgramme();
+    }
+    async function addCollectionAsset(asset, index = null) {
+      if (!show.programme || !asset) return;
+      if (!show.programme.placeholderId) { message('Choose a collection placeholder before adding media.', true); return; }
+      const version = editVersion;
+      try {
+        const added = await api('shows/' + config.id + '/asset-items', 'POST',
+          { revision: show.revision, title: $('show-title').value, programme: show.programme, assetId: asset.id });
+        availableShows.push(added.item);
+        if (editVersion === version) {
+          show = added.show; dirty = false; lastEdit = editSnapshot();
+          undo.length = redo.length = 0; historyButtons(); concertPreview = { cues: [] };
+          if (index !== null && index < show.programme.sets.length - 1) {
+            show.programme.sets.pop();
+            show.programme.sets.splice(index, 0, added.item.id);
+            changed();
+          }
+          renderProgramme();
+          message(dirty ? 'Media added; save the collection to keep its new order.' : 'Media added as an editable set and collection saved.');
+        } else {
+          show.revision = added.show.revision;
+          if (show.programme) show.programme.sets.push(added.item.id);
+          changed(); renderProgramme();
+          message('Media added to the saved collection. Newer edits are still unsaved.');
+        }
+      } catch (error) { message('Could not add collection media: ' + error.message, true); }
+    }
+    function dropCollection(event, index = null) {
+      const setId = Number(event.dataTransfer.getData('application/x-collection-set'));
+      const assetId = Number(event.dataTransfer.getData('application/x-collection-asset') ||
+        event.dataTransfer.getData('application/x-studio-asset'));
+      if (setId) addCollectionSet(setId, index === null ? show.programme.sets.length : index);
+      else if (assetId) addCollectionAsset(assets.find(asset => asset.id === assetId), index);
+    }
+    $('concert-sets').ondragover = event => event.preventDefault();
+    $('concert-sets').ondrop = event => { event.preventDefault(); dropCollection(event); };
+    $('collection-add-multiple').onclick = () => {
+      const ids = [...$('collection-multiple').selectedOptions].map(option => Number(option.value));
+      if (!ids.length) { message('Select at least one set.', true); return; }
+      if (show.programme.sets.length + ids.length > 50) { message('A collection can contain at most 50 items.', true); return; }
+      show.programme.sets.push(...ids); changed(); renderProgramme();
+    };
 $('concert-mode').onchange = () => {
   if (!show || !canLeaveCue() || ($('concert-mode').checked && (show.cues.length || show.music))) {
     $('concert-mode').checked = !!show?.programme;
@@ -507,9 +634,7 @@ $('music-hold').onchange = () => {
 $('add-concert-set').onclick = () => {
   const id = Number($('concert-set').value);
   if (!id) { message('Create a separate set presentation first, then reload this editor.', true); return; }
-  show.programme.sets.push(id);
-  changed();
-  renderProgramme();
+  addCollectionSet(id);
 };
 $('add-concert-track').onclick = async () => {
   if (formDirty || !show.programme) { message('Apply cue changes and choose concert mode before adding a click track.', true); return; }
@@ -715,7 +840,9 @@ $('run-import').onclick = async () => {
         const cues = imported.filter(asset => asset.kind !== 'audio').map(asset => {
           const seconds = asset.kind === 'image' ? imageDuration : asset.duration;
           const cue = { id: newId(), name: asset.name.slice(0, 120), kind: asset.kind, lane: 'picture', assetId: asset.id,
-            start, duration: seconds, offset: 0, volume: 1, muted: true, transition: 'cut', fade: 0, fadeOut: 0, advance: 'auto' };
+            start, duration: seconds, offset: 0, volume: 1, muted: true,
+            transition: asset.kind === 'video' ? 'fade' : 'cut', fade: asset.kind === 'video' ? Math.min(0.8, seconds) : 0,
+            fadeOut: 0, advance: 'auto' };
           start += seconds;
           return cue;
         });
@@ -832,6 +959,43 @@ $('cue-muted').onchange = () => {
     volumeLabel();
   }
 };
+function openVideoSettings() {
+  const cue = show.cues.find(item => item.id === selected);
+  if (!cue || !['video', 'youtube'].includes(cue.kind)) return;
+  const fields = $('video-settings-form').elements;
+  fields.inPoint.value = form.elements.offset.value;
+  fields.outPoint.value = $('cue-media-end').value;
+  fields.videoTransition.value = form.elements.transition.value;
+  fields.fadeIn.value = form.elements.fade.value;
+  fields.videoFadeOut.value = form.elements.fadeOut.value;
+  $('video-settings-name').textContent = cue.name;
+  $('video-settings-error').textContent = '';
+  $('video-settings').showModal();
+}
+$('open-video-settings').onclick = openVideoSettings;
+$('cancel-video-settings').onclick = () => $('video-settings').close();
+$('video-settings-form').onsubmit = event => {
+  event.preventDefault();
+  const fields = event.currentTarget.elements;
+  const start = Number(fields.inPoint.value), end = Number(fields.outPoint.value);
+  const length = Math.round((end - start) * 1000) / 1000;
+  const cue = show.cues.find(item => item.id === selected);
+  const asset = assets.find(item => item.id === cue?.assetId);
+  if (length < 0.1 || (asset?.duration && end > asset.duration + 0.05) ||
+      Number(fields.fadeIn.value) > length || Number(fields.videoFadeOut.value) > length) {
+    $('video-settings-error').textContent = 'Check the start, stop and fade times: the excerpt must be at least 0.1 seconds, fit the source and be at least as long as each fade.';
+    return;
+  }
+  form.elements.offset.value = start;
+  form.elements.duration.value = length;
+  form.elements.transition.value = fields.videoTransition.value;
+  form.elements.fade.value = fields.fadeIn.value;
+  form.elements.fadeOut.value = fields.videoFadeOut.value;
+  syncMediaEnd();
+  formDirty = true;
+  form.requestSubmit();
+  if (!formDirty) $('video-settings').close();
+};
 form.onsubmit = event => {
   event.preventDefault();
   const cue = show.cues.find(cue => cue.id === selected);
@@ -850,14 +1014,19 @@ form.onsubmit = event => {
     select(selected);
   } catch (error) { message(error.message, true); }
 };
-$('delete-cue').onclick = () => {
-  if (!confirm('Remove this cue from the timeline? Library media will be kept.')) return;
+function deleteSelectedCue() {
+  const cue = show.cues.find(item => item.id === selected);
+  if (!cue || !canLeaveCue()) return;
+  const linked = show.music?.events.some(event => event.cueId === cue.id);
+  if (!confirm(`Remove "${cue.name}" from the timeline? Library media will be kept.${linked ? ' Its musical links will also be removed.' : ''}`)) return;
   show.cues = show.cues.filter(cue => cue.id !== selected);
   if (show.music) show.music.events = show.music.events.filter(event => event.cueId !== selected);
   formDirty = false;
   changed();
   select(null);
-};
+}
+$('delete-cue').onclick = deleteSelectedCue;
+$('delete-selected-cue').onclick = deleteSelectedCue;
 $('show-title').oninput = changed;
 function restoreEdit(from, to) {
   if (!show || !from.length || !canLeaveCue()) return;
@@ -882,6 +1051,13 @@ function restoreEdit(from, to) {
 $('undo-edit').onclick = () => restoreEdit(undo, redo);
 $('redo-edit').onclick = () => restoreEdit(redo, undo);
 window.addEventListener('keydown', event => {
+  if (event.key === 'Delete' && !event.repeat && !event.ctrlKey && !event.metaKey && !event.altKey &&
+      event.target.matches('.timeline-cue, #editor-slides .cue-card') &&
+      (event.target.dataset.id === selected || event.target.dataset.cueId === selected)) {
+    event.preventDefault();
+    deleteSelectedCue();
+    return;
+  }
   if (!(event.ctrlKey || event.metaKey) || event.altKey || event.target.closest('input, textarea, select, [contenteditable=true]')) return;
   if (event.key.toLowerCase() === 'z' || event.key.toLowerCase() === 'y') {
     event.preventDefault();

@@ -19,9 +19,9 @@
       <div id="preview" class="screen controller-screen"></div>
       <p id="player-status" role="status"></p><button id="allow-playback" hidden>Allow media playback</button>
       <p id="cue-countdown" role="status"></p>
-      <p id="operator-note"></p>
+      <h3>Presenter notes</h3><p id="operator-note"></p>
     </section>
-    <section class="panel"><h2>Up next</h2><div id="up-next" class="cue-grid"></div><p id="up-next-status" role="status"></p></section>
+    <section class="panel"><h2>Up next</h2><div id="up-next" class="cue-grid"></div><p id="up-next-status" role="status"></p><h3>Next presenter notes</h3><p id="next-operator-note"></p></section>
     <section class="panel"><h2>Slide navigator</h2>
       <p class="hint">Choose a cue to jump there and play, including earlier slides. During a broadcast this affects the live audience.</p>
       <div id="cue-buttons" class="cue-grid"></div>
@@ -33,9 +33,12 @@
     <button data-action="play">Play / resume</button>
     <button data-action="pause">Pause / hold</button>
     <button data-action="next">Next cue</button>
+    <button id="cut-next-visual" type="button">Cut to next picture (visual only)</button>
+    <button id="cut-next-music" type="button" hidden>Cut to next picture + music</button>
     <button data-action="stop">Stop broadcast</button>
     <button data-action="placeholder" id="show-placeholder" disabled>Show placeholder / pause</button>
   </div>
+  <p class="hint">Cut skips the next picture's entrance transition. Visual-only cut pauses linked music; music + visual cut requires a mapped musical event for the next picture.</p>
   <div class="toolbar emergency-controls">
     <strong>Emergency output</strong>
     <button data-action="black" id="blackout" class="danger">Blackout</button>

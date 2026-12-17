@@ -3,8 +3,9 @@
   <h1>Media Centre</h1>
   <p>Build a three-layer show, then open its controller to broadcast to an audience link.</p>
   <form id="new-show" class="toolbar">
+    <label>New <select id="new-kind"><option value="set">Set / presentation</option><option value="collection">Collection / concert</option><option value="clicktrack">Click track</option></select></label>
     <label>Presentation title <input id="new-title" required maxlength="255" placeholder="Concert presentation"></label>
-    <button type="submit">Create presentation</button>
+    <button type="submit">Create</button>
   </form>
   <p id="status" role="status" aria-live="polite"></p>
   <section id="show-list" class="show-list" aria-label="Your presentations"></section>

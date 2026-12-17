@@ -155,7 +155,7 @@ export class PresentationPlayer {
     if (!layer.ready) layer.timer = setTimeout(() => fail('Media is still loading. Check the connection and media URL.'), 15000);
     return layer;
   }
-  render(show = { cues: [] }, position = 0, playing = false, black = false, placeholder = null, frozen = false) {
+  render(show = { cues: [] }, position = 0, playing = false, black = false, placeholder = null, frozen = false, cutCue = null) {
     if (placeholder) {
       show = { cues: [{ id: 'placeholder-' + placeholder.id, name: placeholder.name, lane: 'picture', kind: 'image',
         start: 0, duration: 86400, offset: 0, volume: 0, transition: 'cut', fade: 0, fadeOut: 0, asset: placeholder }] };
@@ -184,8 +184,8 @@ export class PresentationPlayer {
         const elapsed = position - active.start;
         const previous = cues[index - 1];
         const overlap = previous ? previous.start + previous.duration - active.start : 0;
-        const blending = !frozen && overlap > 0.0001 && elapsed < overlap;
-        const fade = frozen ? 1 : overlap > 0.0001 ? Math.min(1, elapsed / overlap)
+        const blending = !frozen && active.id !== cutCue && overlap > 0.0001 && elapsed < overlap;
+        const fade = frozen || active.id === cutCue ? 1 : overlap > 0.0001 ? Math.min(1, elapsed / overlap)
           : active.transition !== 'cut' && active.fade > 0 ? Math.min(1, elapsed / active.fade) : 1;
         const out = active.fadeOut > 0 ? Math.min(1, (active.duration - elapsed) / active.fadeOut) : 1;
         if (blending) {

@@ -1,4 +1,4 @@
-import { $, api, config, element, limitPosition, message } from './common.js';
+import { $, api, config, cueThumbnail, element, limitPosition, message } from './common.js';
 import { PresentationPlayer } from './player.js';
 import { setupPreflight } from './preflight.js';
 import { musicalVisualState } from './music.js';
@@ -12,6 +12,13 @@ let slides = [], nextId = null, cards = [];
 let musicSession = null, musicKey = null, musicPlaying = false, musicLastSeen = 0, musicTimedOut = false;
 let musicSuppressed = false;
 let visualOverride = false;
+let pendingCut = null;
+let cutTimer = null;
+function clearPendingCut() {
+  clearTimeout(cutTimer);
+  cutTimer = null;
+  pendingCut = null;
+}
 let outputLoaded = false;
 let screensRendered = 0;
 const path = 'shows/' + config.id + '/live';
@@ -23,6 +30,7 @@ function sendMusic(action, extra = {}) {
 window.addEventListener('message', event => {
   if (event.origin === location.origin && event.source === $('music-performer').contentWindow &&
       event.data?.channel === 'media-centre-music-error' && event.data.session === musicSession) {
+    clearPendingCut();
     musicSuppressed = true;
     musicPlaying = false;
     command('music', { session: musicSession, eventId: null, playing: false });
@@ -49,7 +57,9 @@ window.addEventListener('message', event => {
   if (newEvent || playing !== musicPlaying) {
     musicKey = newEvent ? key : musicKey;
     musicPlaying = playing;
-    command('music', { session: musicSession, eventId: newEvent ? visual.event.id : null,
+    const cut = newEvent && pendingCut === visual.event.id;
+    if (cut) clearPendingCut();
+    command('music', { session: musicSession, eventId: newEvent ? visual.event.id : null, ...(cut ? { cut: true } : {}),
       elapsed: Math.max(0, Math.min(86400, (value.eventId === visual.event?.id && Number.isFinite(value.eventElapsed)
         ? value.eventElapsed : value.delay) + (Date.now() - value.sent) / 1000)), playing });
   }
@@ -58,35 +68,13 @@ function cueCard(cue) {
   const button = element('button', undefined, 'cue-card');
   button.dataset.cue = cue.id;
   button.setAttribute('aria-label', 'Go to ' + cue.name);
-  const thumbnail = element('div', undefined, 'cue-thumbnail');
-  if (cue.asset?.localOnly) {
-    thumbnail.textContent = 'Local video: select file on audience computer';
-  } else if (cue.kind === 'image' || cue.kind === 'youtube') {
-    const image = element('img');
-    image.alt = '';
-    image.loading = 'lazy';
-    image.src = cue.kind === 'youtube' ? 'https://i.ytimg.com/vi/' + cue.asset.url + '/mqdefault.jpg' : cue.asset.url;
-    image.onerror = () => thumbnail.replaceChildren(element('span', 'Thumbnail unavailable'));
-    thumbnail.append(image);
-  } else if (cue.kind === 'video') {
-    const video = element('video');
-    video.muted = true;
-    video.playsInline = true;
-    video.preload = 'metadata';
-    video.onloadedmetadata = () => { video.currentTime = Math.min(cue.offset, Math.max(0, video.duration - 0.02)); };
-    video.onerror = () => thumbnail.replaceChildren(element('span', 'Video thumbnail unavailable'));
-    video.src = cue.asset.url;
-    thumbnail.append(video);
-  } else {
-    thumbnail.textContent = cue.kind === 'text' ? cue.text : 'Black slide';
-    if (cue.kind === 'text') thumbnail.style.color = cue.color;
-  }
-  button.append(thumbnail, element('strong', cue.name), element('span', cue.start.toFixed(1) + 's · ' + cue.kind));
+  button.append(cueThumbnail(cue), element('strong', cue.name), element('span', cue.start.toFixed(1) + 's · ' + cue.kind));
   if (cue.setName) button.append(element('small', cue.setName));
   button.onclick = () => {
     if (musicSession && $('jump-scope').value !== 'visual') {
       const event = state.show.music.events.find(event => event.cueId === cue.id);
       if (!event) { message('This cue has no musical event. Use a mapped thumbnail or the linked musical transport.', true); return; }
+      clearPendingCut();
       musicSuppressed = false;
       visualOverride = false;
       sendMusic('jump', event);
@@ -129,6 +117,7 @@ function navigation(position) {
   const current = slides.findLast(cue => cue.lane === 'picture' && cue.start <= position && cue.start + cue.duration > position);
   $('operator-note').textContent = state.show.cues.filter(cue => cue.note && cue.start <= position &&
     cue.start + cue.duration > position).map(cue => cue.name + ': ' + cue.note).join('\n');
+  $('next-operator-note').textContent = next ? next.note || 'No presenter notes for the next cue.' : 'No upcoming cue.';
   $('cue-countdown').textContent = current ? `${current.name}: ${(current.start + current.duration - position).toFixed(1)}s remaining · ${
     state.placeholder ? 'Placeholder / waiting' : state.show.music && !visualOverride ? 'Musical control' : current.advance === 'manual' ? 'Hold at end / manual Next' : 'Automatic transition'}` : 'No current picture cue.';
   $('blackout').setAttribute('aria-pressed', String(state.black));
@@ -155,7 +144,9 @@ function accept(value) {
     : value.hasSavedChanges ? 'On air: earlier saved version. Newer saved changes are available below.'
     : 'On air: latest saved presentation. Saving edits will not interrupt this broadcast.';
   const session = value.active ? value.show.music?.session || null : null;
+  $('cut-next-music').hidden = !session;
   if (musicSession !== session) {
+    clearPendingCut();
     musicSession = session;
     musicKey = null;
     musicPlaying = false;
@@ -191,6 +182,7 @@ function command(action, extra = {}) {
       if (action === 'start' && $('saved-versions')) loadVersions();
       if (action !== 'heartbeat') message(action === 'revoke' ? 'Audience link replaced. Copy the new link.' : 'Broadcast updated.');
     } catch (error) {
+      clearPendingCut();
       connected = false;
       message('Controller disconnected: ' + error.message + ' Reload to reconnect or take control. Audience will go black if updates stop.', true);
     }
@@ -199,6 +191,7 @@ function command(action, extra = {}) {
 }
 function visualCommand(action, extra = {}) {
   if (!state?.active || !connected) { message('Start a connected broadcast before using visual controls.', true); return; }
+  clearPendingCut();
   if (musicSession && ['play', 'pause', 'next', 'previous', 'jump', 'placeholder'].includes(action)) {
     visualOverride = true;
     musicSuppressed = true;
@@ -207,9 +200,43 @@ function visualCommand(action, extra = {}) {
   }
   command(action, { ...extra, visualOnly: true });
 }
+function nextPicture() {
+  if (!state?.active || !connected) { message('Start a connected broadcast before cutting.', true); return null; }
+  const now = limitPosition(state.show.cues, state.position, (performance.now() - received) / 1000,
+    state.playing && connected, state.musicBoundary);
+  const next = state.show.cues.filter(cue => cue.lane === 'picture' && cue.start > now.position + 0.0001)
+    .sort((a, b) => a.start - b.start)[0];
+  if (!next) message('There is no next picture cue to cut to.', true);
+  return next;
+}
+$('cut-next-visual').onclick = () => {
+  const next = nextPicture();
+  if (!next) return;
+  visualCommand('jump', { cueId: next.id, cut: true });
+};
+$('cut-next-music').onclick = () => {
+  const next = nextPicture();
+  if (!next || !musicSession) return;
+  const event = state.show.music.events.find(item => item.cueId === next.id);
+  if (!event) { message('The next picture has no musical event. Map it first or use the visual-only cut.', true); return; }
+  if (musicTimedOut || performance.now() - musicLastSeen > 4000) {
+    message('Linked music is not connected. Reconnect before using a music-linked cut.', true); return;
+  }
+  clearPendingCut();
+  pendingCut = event.id;
+  cutTimer = setTimeout(() => {
+    clearPendingCut();
+    message('Music-linked cut did not reach the mapped cue. Check the linked musical transport.', true);
+  }, 10000);
+  musicSuppressed = false;
+  visualOverride = false;
+  sendMusic('jump', event);
+  message('Jumping music and visuals to ' + next.name + '…');
+};
 document.querySelectorAll('[data-action]').forEach(button => {
   button.onclick = () => {
     const action = button.dataset.action;
+    if (action !== 'heartbeat') clearPendingCut();
     if (musicSession && ['play', 'pause', 'next', 'previous'].includes(action)) {
       if (action === 'play') musicSuppressed = false;
       visualOverride = false;
@@ -274,7 +301,7 @@ async function init() {
         const now = limitPosition(state.show.cues, state.position, (performance.now() - received) / 1000, state.playing && connected, state.musicBoundary);
         player.muted = !$('monitor-sound').checked || state.muted || state.output?.pattern && state.output.pattern !== 'off';
         player.render(state.show, now.position, now.playing, state.black,
-          state.placeholder ? state.placeholderAsset : null, state.musicFrozen);
+          state.placeholder ? state.placeholderAsset : null, state.musicFrozen, state.cutCue);
         applyOutput($('preview'), state.output, state.black);
         navigation(now.position);
         if (performance.now() - screensRendered > 1000) {

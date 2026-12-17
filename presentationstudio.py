@@ -310,7 +310,7 @@ def snapshot(show):
                 position = expand(child, position, f"{prefix}{index}/", (*chain, item.id))
                 if index < len(item.programme["sets"]) - 1:
                     for cue in expanded:
-                        if cue["lane"] == "picture" and abs(cue["start"] + cue["duration"] - position) < 0.002:
+                        if not (child.settings or {}).get("collectionAssetHold") and cue["lane"] == "picture" and abs(cue["start"] + cue["duration"] - position) < 0.002:
                             cue["advance"] = "auto"
                     interval = {"id": f"{prefix}interval-{index}", "name": f"Interval after {child.title}",
                         "lane": "picture", "kind": "image", "assetId": image["id"], "asset": image,
@@ -400,6 +400,7 @@ def playback(live, now):
             "active": live.get("active", False), "black": live.get("black", False), "held": held,
             "placeholder": live.get("placeholder", False), "placeholderAsset": live.get("placeholderAsset"),
             "musicFrozen": live.get("musicFrozen", False), "musicBoundary": live.get("musicBoundary", end),
+            "cutCue": live.get("cutCue"),
             "muted": live.get("muted", False), "output": live.get("output", {})}
 
 
@@ -446,11 +447,59 @@ def shows():
     if request.method == "GET":
         return response_json({"shows": [show_json(show) for show in sorted(available_shows(), key=lambda item: item.updated_at, reverse=True)],
                               "canCreate": current_user.role == "admin"})
-    show = model(user_id=current_user.id, title=text(body().get("title"), "Presentation title", 255),
-                 cues=[], token=secrets.token_urlsafe(32), live={})
+    data = body()
+    kind = data.get("kind", "set")
+    if kind not in ("set", "collection"):
+        abort(400, description="Choose a set or collection.")
+    show = model(user_id=current_user.id, title=text(data.get("title"), "Presentation title", 255),
+                 cues=[], programme={"sets": [], "placeholderId": None} if kind == "collection" else None,
+                 token=secrets.token_urlsafe(32), live={})
     db.session.add(show)
     db.session.commit()
     return response_json(show_json(show)), 201
+
+
+@presentations_bp.post("/api/shows/<int:show_id>/asset-items")
+def concert_asset_item(show_id):
+    concert = own(show_id)
+    data = body()
+    if type(data.get("revision")) is not int or data["revision"] != concert.revision:
+        abort(409, description="The collection changed. Reload before adding media.")
+    programme = data.get("programme")
+    if (concert.cues or concert.music or not isinstance(programme, dict)
+            or not isinstance(programme.get("sets"), list) or len(programme["sets"]) >= 50):
+        abort(400, description="Use a collection with room for another item.")
+    asset_id = data.get("assetId")
+    asset = current_app.PresentationAsset.query.filter_by(id=asset_id, user_id=concert.user_id).first() if type(asset_id) is int else None
+    if not asset or asset.kind not in ("image", "video", "youtube"):
+        abort(400, description="Choose an image or video from your media library.")
+    if asset.kind != "image" and (not asset.duration or asset.duration > 86400):
+        abort(400, description="The video needs a known duration of at most 24 hours. Detect its length or add it to a set first.")
+    duration = 0.1 if asset.kind == "image" else asset.duration
+    cues = clean_cues([{"id": uuid.uuid4().hex, "name": asset.name[:120], "lane": "picture",
+        "kind": asset.kind, "assetId": asset.id, "start": 0, "duration": duration,
+        "transition": "cut" if asset.kind == "image" else "fade", "fade": min(0.8, duration),
+        "fadeOut": 0, "advance": "manual" if asset.kind == "image" else "auto",
+        "offset": 0, "volume": 1, "muted": asset.kind != "image"}])
+    model = current_app.StudioPresentation
+    item = model(user_id=concert.user_id, title=asset.name, cues=cues, token=secrets.token_urlsafe(32), live={},
+                 settings={"collectionAssetHold": asset.kind == "image"})
+    current_app.db.session.add(item)
+    current_app.db.session.flush()
+    programme = clean_programme({**programme, "sets": [*programme["sets"], item.id]}, concert)
+    history = list(concert.history or [])
+    if not any(version["revision"] == concert.revision for version in history):
+        history.append(author_version(concert))
+    changed = current_app.db.session.execute(update(model).where(model.id == concert.id,
+        model.revision == data["revision"]).values(title=text(data.get("title"), "Collection title", 255),
+            programme=programme, revision=concert.revision + 1,
+            history=history[-20:], updated_at=datetime.utcnow())).rowcount
+    if not changed:
+        current_app.db.session.rollback()
+        abort(409, description="The collection changed while adding media. Reload and retry.")
+    current_app.db.session.commit()
+    current_app.db.session.expire_all()
+    return response_json({"show": show_json(own(show_id)), "item": show_json(item)}), 201
 
 
 @presentations_bp.route("/api/shows/<int:show_id>", methods=["GET", "PUT", "DELETE"])
@@ -823,6 +872,8 @@ def live_state(show_id):
     if type(data.get("version")) is not int or data["version"] != show.live_version:
         abort(409, description="The controller changed in another tab. Reload before taking control.")
     action = data.get("action")
+    if "cut" in data and type(data["cut"]) is not bool:
+        abort(400, description="Cut must be true or false.")
     if show.user_id != current_user.id and action in ("revoke", "setPlaceholder", "configure"):
         abort(403, description="Only the show owner can change links, placeholder selection or output configuration.")
     live = {**show.live, **state, "at": now, "seen": now}
@@ -897,6 +948,7 @@ def live_state(show_id):
                 if event is None:
                     abort(400, description="Choose an event from the current musical snapshot.")
                 cue = next(cue for cue in live["show"]["cues"] if cue["id"] == event["cueId"])
+                live["cutCue"] = cue["id"] if data.get("cut") is True else None
                 elapsed = number(data.get("elapsed", 0), "Musical event delay", 0, 86400)
                 end = max(cue["start"] + cue["duration"] for cue in live["show"]["cues"])
                 live["musicBoundary"] = event.get("end", end)
@@ -921,12 +973,15 @@ def live_state(show_id):
             cue = next((cue for cue in live["show"]["cues"] if cue["id"] == data.get("cueId") and cue["lane"] in ("picture", "text")), None)
             if cue is None:
                 abort(400, description="Choose a slide from the running presentation.")
-            live.update(position=cue["start"], playing=True, placeholder=False)
+            live.update(position=cue["start"], playing=True, placeholder=False,
+                        cutCue=cue["id"] if data.get("cut") is True else None)
         elif action == "seek":
+            live["cutCue"] = None
             end = max(cue["start"] + cue["duration"] for cue in live["show"]["cues"])
             live["position"] = number(data.get("position"), "Playback position", 0, end)
             live["placeholder"] = False
         elif action in ("next", "previous"):
+            live["cutCue"] = None
             starts = sorted(cue["start"] for cue in live["show"]["cues"] if cue["lane"] == "picture")
             options = [start for start in starts if start > live["position"] + 0.0001] if action == "next" else [
                 start for start in starts if start < live["position"] - 0.05]

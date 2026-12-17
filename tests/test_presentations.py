@@ -647,6 +647,50 @@ class PresentationTests(unittest.TestCase):
         self.assertEqual(operator.get(path + "/live").status_code, 403)
         self.assertEqual(self.client.put(path + "/operators", json={"usernames": ["missing-account"]}).status_code, 400)
 
+    def test_collection_media_items_are_atomic_and_keep_interval_holds(self):
+        logo = self.asset()
+        picture = self.asset()
+        video = self.asset("video", duration=12)
+        collection = self.client.post("/presentations/api/shows", json={"title": "Programme", "kind": "collection"}).json
+        self.assertEqual(collection["programme"], {"sets": [], "placeholderId": None})
+        path = f"/presentations/api/shows/{collection['id']}/asset-items"
+        request = {"revision": collection["revision"], "title": "Programme",
+                   "programme": {"sets": [], "placeholderId": logo["id"]}, "assetId": picture["id"]}
+        self.assertEqual(self.guest.post(path, json=request).status_code, 401)
+        self.assertEqual(self.login(self.viewer_id).post(path, json=request).status_code, 403)
+        self.assertEqual(self.login(self.other_id).post(path, json=request).status_code, 404)
+        response = self.client.post(path, json=request)
+        self.assertEqual(response.status_code, 201)
+        image_item = response.json["item"]
+        self.assertEqual(image_item["cues"][0]["advance"], "manual")
+        collection = response.json["show"]
+        self.assertEqual(self.client.post(path, json=request).status_code, 409)
+        request.update(revision=collection["revision"], programme=collection["programme"], assetId=video["id"])
+        response = self.client.post(path, json=request)
+        self.assertEqual(response.status_code, 201)
+        self.assertEqual(response.json["item"]["cues"][0]["duration"], 12)
+        collection = response.json["show"]
+        compiled = self.client.get(f"/presentations/api/shows/{collection['id']}/compiled").json
+        self.assertEqual([cue["advance"] for cue in compiled["cues"]], ["manual", "manual", "auto"])
+        unknown = self.asset("youtube")
+        request.update(revision=collection["revision"], programme=collection["programme"], assetId=unknown["id"])
+        self.assertEqual(self.client.post(path, json=request).status_code, 400)
+        self.assertEqual(self.client.get(f"/presentations/api/shows/{collection['id']}").json["revision"], collection["revision"])
+
+    def test_cut_marker_reaches_public_player_and_clears_on_navigation(self):
+        show = self.save(self.create(), [self.cue("first", duration=5), self.cue("second", start=5, duration=5)]).json
+        path = f"/presentations/api/shows/{show['id']}/live"
+        state = self.client.put(path, json={"version": 0, "action": "start"}).json
+        result = self.client.put(path, json={"version": state["version"], "action": "jump", "cueId": "second", "cut": True})
+        self.assertEqual(result.status_code, 200)
+        self.assertEqual(result.json["cutCue"], "second")
+        self.assertEqual(self.guest.get(show["url"] + "state").json["cutCue"], "second")
+        state = result.json
+        self.assertEqual(self.client.put(path, json={"version": state["version"], "action": "jump",
+                                                    "cueId": "first", "cut": "yes"}).status_code, 400)
+        state = self.client.put(path, json={"version": state["version"], "action": "previous"}).json
+        self.assertIsNone(state["cutCue"])
+
     def test_import_saved_click_track_as_editable_concert_item(self):
         logo = self.asset()
         set_show = self.save(self.create(), [self.cue("regular-set", duration=3)]).json

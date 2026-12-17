@@ -78,6 +78,76 @@ class ConcertToolsBrowserTests(unittest.TestCase):
         data[end:end] = duration
         return {"name": "Snowman.webm", "mimeType": "video/webm", "buffer": bytes(data)}
 
+    def test_slide_organiser_notes_and_safe_deletion(self):
+        self.page.goto("https://studio.test" + self.show["editUrl"])
+        slides = self.page.locator("#editor-slides .cue-card")
+        self.page.wait_for_function("document.querySelectorAll('#editor-slides .cue-card').length === 2")
+        slides.nth(1).click()
+        self.page.wait_for_function("document.querySelector('#preview-time').value === '30.0'")
+        self.assertEqual(slides.nth(1).get_attribute("aria-pressed"), "true")
+        slides.nth(1).dblclick()
+        self.assertTrue(self.page.locator('[name="name"]').evaluate("el => el === document.activeElement"))
+        self.page.fill('[name="note"]', "Read this aloud\nThen pause")
+        self.page.click('#cue-form button[type="submit"]')
+        self.assertIn("Presenter notes", slides.nth(1).text_content())
+        self.page.click("#save-show")
+        self.page.wait_for_function("document.querySelector('#status').textContent.includes('Presentation saved')")
+        self.page.reload()
+        self.page.wait_for_function("document.querySelectorAll('#editor-slides .cue-card').length === 2")
+        slides.nth(1).dblclick()
+        self.assertEqual(self.page.locator('[name="note"]').input_value(), "Read this aloud\nThen pause")
+        self.page.locator('[name="note"]').press("End")
+        self.page.locator('[name="note"]').press("Delete")
+        self.assertEqual(slides.count(), 2)
+        slides.nth(1).focus()
+        self.page.once("dialog", lambda dialog: dialog.dismiss())
+        self.page.keyboard.press("Delete")
+        self.assertEqual(slides.count(), 2)
+        self.page.once("dialog", lambda dialog: dialog.accept())
+        self.page.keyboard.press("Delete")
+        self.assertEqual(slides.count(), 1)
+        self.page.click("#undo-edit")
+        self.assertEqual(slides.count(), 2)
+        self.page.click("#save-show")
+        self.page.wait_for_function("document.querySelector('#status').textContent.includes('Presentation saved')")
+        self.page.click("#open-controller")
+        self.page.wait_for_function("document.querySelector('#status').textContent.includes('Ready.')")
+        self.page.click('[data-action="start"]')
+        self.page.wait_for_function("document.querySelector('#version-status').textContent.includes('On air')")
+        self.page.wait_for_function("document.querySelector('#next-operator-note').textContent.includes('Read this aloud')")
+        self.assertIn("Wait for conductor", self.page.locator("#operator-note").text_content())
+        public = self.fixture.guest.get(self.show["url"] + "state")
+        self.assertEqual(public.status_code, 200)
+        self.assertNotIn(b"Read this aloud", public.data)
+        self.assertNotIn(b"Wait for conductor", public.data)
+        self.assertEqual(self.errors, [])
+
+    def test_delete_cue_warns_about_and_undo_restores_music_links(self):
+        self.fixture.client.post("/live/api/tracks", json={"title": "Linked music", "sections": [
+            {"name": "Opening", "bpm": 120, "num": 4, "bars": 1}]})
+        track = self.fixture.client.get("/presentations/api/music-tracks").json["tracks"][0]
+        music = {"trackId": track["id"], "signature": track["signature"], "events": [
+            {"id": "entry", "section": 0, "bar": 1, "beat": 1, "cueId": "Entrance", "mode": "run"}], "holds": {}}
+        updated = self.fixture.save(self.show, self.show["cues"], music=music).json
+        self.page.goto("https://studio.test" + updated["editUrl"])
+        self.page.wait_for_function("document.querySelectorAll('#editor-slides .cue-card').length === 2")
+        self.page.locator("#editor-slides .cue-card").first.click()
+        messages = []
+        def accept(dialog):
+            messages.append(dialog.message)
+            dialog.accept()
+        self.page.once("dialog", accept)
+        self.page.click("#delete-selected-cue")
+        self.assertIn("musical links", messages[0])
+        self.assertEqual(self.page.locator("#music-events li").count(), 0)
+        self.page.click("#undo-edit")
+        self.assertEqual(self.page.locator("#music-events li").count(), 1)
+        self.page.click("#save-show")
+        self.page.wait_for_function("document.querySelector('#status').textContent.includes('Presentation saved')")
+        saved = self.fixture.client.get(f"/presentations/api/shows/{updated['id']}").json
+        self.assertEqual(saved["music"]["events"][0]["cueId"], "Entrance")
+        self.assertEqual(self.errors, [])
+
     def test_public_fullscreen_entry_exit_setup_and_windowed_fallback(self):
         self.page.goto("https://studio.test" + self.show["url"])
         self.assertTrue(self.page.locator("#start-fullscreen").is_visible())
@@ -125,6 +195,98 @@ class ConcertToolsBrowserTests(unittest.TestCase):
         music.locator("#btn-play").click()
         self.page.wait_for_function("document.querySelector('#music-connection').textContent.includes('Playing')")
         self.page.wait_for_function("document.querySelector('#cue-buttons [aria-current=true]') !== null")
+        self.assertEqual(self.errors, [])
+
+    def test_collection_builder_drag_multiple_and_media_item(self):
+        logo = self.fixture.asset()
+        media = self.fixture.asset()
+        other = self.fixture.save(self.fixture.create(), [self.fixture.cue("Other")]).json
+        collection = self.fixture.client.post("/presentations/api/shows", json={"title": "Collection", "kind": "collection"}).json
+        self.page.goto("https://studio.test" + collection["editUrl"])
+        self.page.wait_for_function("document.querySelector('#status').textContent.includes('Drag media')")
+        self.assertTrue(self.page.locator("#concert-mode").is_checked())
+        self.assertTrue(self.page.locator("#timeline-panel").is_hidden())
+        self.page.select_option("#concert-placeholder", str(logo["id"]))
+        self.page.select_option("#collection-multiple", [str(self.show["id"]), str(other["id"])])
+        self.page.click("#collection-add-multiple")
+        self.assertEqual(self.page.locator("#concert-sets li").count(), 2,
+                         (self.page.locator("#status").text_content(), self.errors))
+        initial = self.page.locator("#concert-sets li a").evaluate_all(
+            "links => links.map(link => Number(new URL(link.href).pathname.split('/')[2]))")
+        transfer = self.page.evaluate_handle("new DataTransfer()")
+        self.page.locator("#concert-sets li").nth(1).dispatch_event("dragstart", {"dataTransfer": transfer})
+        self.page.locator("#concert-sets li").nth(0).dispatch_event("drop", {"dataTransfer": transfer})
+        reordered = self.page.locator("#concert-sets li a").evaluate_all(
+            "links => links.map(link => Number(new URL(link.href).pathname.split('/')[2]))")
+        self.assertEqual(reordered, initial[::-1])
+        source = self.page.locator(f'.asset-card[data-id="{media["id"]}"]')
+        transfer = self.page.evaluate_handle("new DataTransfer()")
+        source.dispatch_event("dragstart", {"dataTransfer": transfer})
+        self.page.locator("#concert-sets li").first.dispatch_event("drop", {"dataTransfer": transfer})
+        self.page.wait_for_function("document.querySelector('#status').textContent.includes('save the collection to keep its new order')")
+        self.page.click("#save-show")
+        self.page.wait_for_function("document.querySelector('#status').textContent.includes('Presentation saved')")
+        saved = self.fixture.client.get(f"/presentations/api/shows/{collection['id']}").json
+        self.assertEqual(saved["programme"]["sets"][1:], initial[::-1])
+        item = self.fixture.client.get(f"/presentations/api/shows/{saved['programme']['sets'][0]}").json
+        self.assertEqual(item["cues"][0]["assetId"], media["id"])
+        self.assertEqual(item["cues"][0]["advance"], "manual")
+        self.assertEqual(self.errors, [])
+
+    def test_visual_cut_bypasses_entrance_fade_in_audience(self):
+        asset = self.fixture.asset()
+        show = self.fixture.save(self.show, [
+            self.fixture.cue("one", kind="image", assetId=asset["id"], duration=30),
+            self.fixture.cue("two", kind="image", assetId=asset["id"], start=30, duration=30,
+                             transition="fade", fade=5),
+        ]).json
+        audience = self.context.new_page()
+        audience.goto("https://studio.test" + show["url"])
+        self.page.goto("https://studio.test" + show["controlUrl"])
+        self.page.wait_for_function("document.querySelector('#status').textContent.includes('Ready.')")
+        self.page.click('[data-action="start"]')
+        self.page.wait_for_function("document.querySelector('#version-status').textContent.includes('On air')")
+        self.page.click("#cut-next-visual")
+        audience.wait_for_function("document.querySelector('[data-cue=\"two\"]')?.style.opacity === '1'")
+        self.assertEqual(self.fixture.guest.get(show["url"] + "state").json["cutCue"], "two")
+        self.assertEqual(self.errors, [])
+        audience.close()
+
+    def test_music_linked_cut_requires_mapping_and_jumps_both(self):
+        self.fixture.client.post("/live/api/tracks", json={"title": "Cut score", "sections": [
+            {"name": "Music", "bars": 8, "num": 4, "bpm": 120, "countIn": 0}]})
+        track = self.fixture.client.get("/presentations/api/music-tracks").json["tracks"][0]
+        events = [{"id": "first", "section": 0, "bar": 1, "beat": 1, "cueId": "Entrance", "mode": "run"}]
+        music = {"trackId": track["id"], "signature": track["signature"], "events": events, "holds": {}}
+        show = self.fixture.save(self.show, self.show["cues"], music=music).json
+        self.page.goto("https://studio.test" + show["controlUrl"])
+        self.page.wait_for_function("document.querySelector('#status').textContent.includes('Ready.')")
+        self.page.click('[data-action="start"]')
+        self.page.wait_for_function("!document.querySelector('#linked-music').hidden")
+        player = self.page.frame_locator("#music-performer")
+        player.locator("#btn-play").click()
+        self.page.wait_for_function("document.querySelector('#music-connection').textContent.includes('Playing')")
+        self.page.click("#cut-next-music")
+        self.assertIn("no musical event", self.page.locator("#status").text_content())
+        self.assertIsNone(self.fixture.guest.get(show["url"] + "state").json["cutCue"])
+        self.page.click("#cut-next-visual")
+        self.page.wait_for_function("""() => {
+            const button = document.querySelector('#music-performer').contentDocument?.querySelector('#btn-play');
+            return button && (button.textContent.includes('Resume') || button.textContent.includes('Start'));
+        }""")
+        self.assertIn("Visual-only override", self.page.locator("#music-connection").text_content())
+        self.page.wait_for_function("document.querySelector('#clock').textContent.startsWith('30.')")
+        self.assertEqual(self.fixture.guest.get(show["url"] + "state").json["cutCue"], "Finale")
+        events.append({"id": "second", "section": 0, "bar": 3, "beat": 1, "cueId": "Finale", "mode": "run"})
+        updated = self.fixture.save(show, show["cues"], music={**music, "events": events}).json
+        self.page.once("dialog", lambda dialog: dialog.accept())
+        self.page.click('[data-action="start"]')
+        self.page.wait_for_function("document.querySelector('#music-connection').textContent.includes('connected')")
+        player.locator("#btn-play").click()
+        self.page.wait_for_function("document.querySelector('#music-connection').textContent.includes('Playing')")
+        self.page.click("#cut-next-music")
+        self.page.wait_for_function("document.querySelector('#operator-note').textContent === '' && document.querySelector('#clock').textContent.startsWith('30.')")
+        self.assertEqual(self.fixture.guest.get(updated["url"] + "state").json["cutCue"], "Finale")
         self.assertEqual(self.errors, [])
 
     def test_local_video_registration_audience_selection_and_no_media_stream(self):

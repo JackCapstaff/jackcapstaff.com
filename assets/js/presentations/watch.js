@@ -99,7 +99,7 @@ function frame() {
     outputPosition = now.position;
     player.muted = !!state.muted || state.output?.pattern !== undefined && state.output.pattern !== 'off';
     player.render(resolvedShow, now.position, now.playing, state.black || !state.active,
-      state.placeholder ? state.placeholderAsset : null, state.musicFrozen);
+      state.placeholder ? state.placeholderAsset : null, state.musicFrozen, state.cutCue);
     applyOutput($('preview'), state.output, state.black || !state.active);
   }
   requestAnimationFrame(frame);

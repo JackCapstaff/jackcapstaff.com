@@ -45,6 +45,25 @@ the image. YouTube is paused slightly before its physical end to avoid its
 end-screen overlay, so the final fraction of a second may be omitted; rehearse
 the ending, especially if its audio is important.
 
+### Building a collection
+
+On the Media Centre dashboard choose **New → Collection / concert**. Choose an
+interval placeholder image, then add saved sets individually, select several at
+once, or drag them into the collection. Drag images and videos from the library
+or source list into the collection; each becomes a separate editable set.
+Images initially hold for Next; videos play for their known full length. Video
+duration must be known and at most 24 hours. Drag collection rows to reorder,
+or use the Move buttons, then save. Adding media saves the collection first;
+if dropped in the middle, save again to keep that order. Removing an item
+does not delete its set or media.
+
+Collections retain the existing placeholder-and-pedal interval between items,
+including after a held image. A new collection needs a placeholder and at least
+one item before it can be saved as a playable show. Nested collections and
+existing concert programmes use the same format. To create a click track, choose
+**New → Click track**, then use the click-track page's New performance track
+action. Saved click tracks can also be added to a collection as described below.
+
 ### Adding existing click tracks to a concert
 
 In the concert editor, choose a **Concert interval placeholder**, then select a
@@ -125,9 +144,9 @@ file is not automatically sent to a different audience computer.
   edits exist. In the editor, unapplied changes must
   be applied; unsaved standalone edits are flagged. Checks are a point-in-time
   check, not a guarantee of continued network availability or full buffering.
-- Add **Private operator notes** and **Named rehearsal point** in cue properties,
-  then Apply and Save. The controller shows active cue notes, picture time remaining
-  time and automatic/manual/musical progression. Notes and markers are removed
+- Add **Presenter notes (private)** and **Named rehearsal point** in cue properties,
+  then Apply and Save. The controller shows active and next-cue notes, picture
+  time remaining and automatic/manual/musical progression. Notes and markers are removed
   from public audience state. Rehearsal buttons use cue names; choose linked
   music-and-visual jumps or visual-only override. A visual-only jump pauses
   linked music and clears its visual boundary; use a mapped musical jump or
@@ -137,6 +156,11 @@ file is not automatically sent to a different audience computer.
   stopping the clock. **Return to show** clears both, any placeholder and test
   pattern at the existing position. A placeholder-paused timeline remains
   paused until Play/resume; mute retains the individual cue-volume settings.
+- **Cut to next picture (visual only)** jumps to the next picture without its
+  entrance fade and pauses linked music. **Cut to next picture + music** jumps
+  both via that picture's mapped musical event; if none exists or the music
+  transport is disconnected, it refuses the cut. The cut is a live override;
+  it does not change saved transitions, and fade-out and blackout still apply.
 - **Output calibration** provides 16:9, 4:3, 21:9 and screen-fill framing, scale
   and horizontal/vertical offsets, a 5% safe-area guide, grid and colour bars.
   It is saved per presentation and applied to connected audience screens.
@@ -243,6 +267,29 @@ In the editor's media library, open **Bulk import: PowerPoint or folder**.
   server-side verification as ordinary media uploads.
 
 ### Building and controlling a presentation
+
+The editor's **Picture cues** strip gives a thumbnail overview. Click a picture
+to select and preview it; double-click it (or a timeline cue) to open its
+properties. With a cue focused in the strip or timeline, press **Delete**, or
+use **Delete selected cue**. Confirm removal; the media library is unchanged,
+and any musical links to that cue are removed. Undo restores the cue and links
+before saving. Text and audio cues remain editable on the timeline.
+
+The editor shows a compact media grid alongside the timeline on wider screens.
+Filter it by YouTube, local video, uploaded video, images or audio; open
+**Add or import media** to manage uploads. New video cues use the full detected
+source length, fade in from black and hold their final frame by default. Their
+video-settings dialog lets you change in/stop points, fade-in and fade-out.
+Crossfade from a previous picture requires the cues to be adjacent or overlap.
+Cancel closes the dialog and keeps the new cue with its defaults. Applying the
+dialog also applies any other pending cue-property edits; save the presentation
+to keep them. Existing cues are not changed.
+
+Enter private presenter notes in cue properties, choose **Apply cue changes**,
+then **Save presentation**. Current and next notes appear in the controller,
+not the public audience view. A running broadcast uses its frozen version until
+restarted. Local offline exports include private notes, so keep those files
+secure.
 
 1. Create a presentation and upload or drop files into the media library, or
    add a YouTube link. Add media using its **Add** button or drag it to the timeline.
