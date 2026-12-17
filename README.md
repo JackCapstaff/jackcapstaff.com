@@ -268,7 +268,11 @@ In the editor's media library, open **Bulk import: PowerPoint or folder**.
 
 ### Building and controlling a presentation
 
-The editor's **Picture cues** strip gives a thumbnail overview. Click a picture
+The editor's **Picture running order** lists numbered thumbnails in timeline
+order, with cue duration, hold/automatic behaviour and musical mapping. Video
+rows also show the source length, excerpt and fades. A linked musical transport
+can control timing independently of a cue's normal hold/automatic setting.
+Click a picture
 to select and preview it; double-click it (or a timeline cue) to open its
 properties. With a cue focused in the strip or timeline, press **Delete**, or
 use **Delete selected cue**. Confirm removal; the media library is unchanged,
@@ -279,7 +283,8 @@ The editor shows a compact media grid alongside the timeline on wider screens.
 Filter it by YouTube, local video, uploaded video, images or audio; open
 **Add or import media** to manage uploads. New video cues use the full detected
 source length, fade in from black and hold their final frame by default. Their
-video-settings dialog lets you change in/stop points, fade-in and fade-out.
+video-settings dialog shows the detected source length and lets you change
+in/stop points, fade-in and fade-out. An unknown source length needs checking.
 Crossfade from a previous picture requires the cues to be adjacent or overlap.
 Cancel closes the dialog and keeps the new cue with its defaults. Applying the
 dialog also applies any other pending cue-property edits; save the presentation
@@ -290,6 +295,18 @@ then **Save presentation**. Current and next notes appear in the controller,
 not the public audience view. A running broadcast uses its frozen version until
 restarted. Local offline exports include private notes, so keep those files
 secure.
+
+To import a YouTube playlist, open **Add or import media → Import a YouTube
+playlist**, paste a public or unlisted playlist link or ID, and review the
+returned videos before importing. YouTube can omit private or unavailable
+items, so compare the count with the playlist. Existing library videos are
+unchecked by default. Import saves selected videos individually, newest-first
+in playlist order, and reports missing titles or durations; retry skips items
+already imported in that review. It does not create timeline cues or set their
+advance behaviour. When adding a cue, select **Hold until Next or Play** if
+it should wait. Videos still require internet and may be unplayable or
+non-embeddable; rehearse each on the audience device. Playlists are limited to
+500 returned videos per import.
 
 1. Create a presentation and upload or drop files into the media library, or
    add a YouTube link. Add media using its **Add** button or drag it to the timeline.
@@ -458,11 +475,17 @@ Remove set links before deleting a set; unlink/replace interval images before
 deleting them. Pre-show checks compile all saved linked sets. Editor preview
 must be reloaded to pick up changes saved in another set.
 
+Load the saved concert preview in the collection editor for an expanded
+running order with set names and intervals; reload after changing a linked set.
+
 Use **Pre-show checks** in the editor or controller to load each used media
 asset and check excerpt bounds where the player reports duration. Checks are
 local, read-only and cancellable: they do not start a broadcast or guarantee
-full-file buffering. Editor checks use applied edits, controller checks use
-the latest saved version. **Test this device's sound** sends a short tone;
+full-file buffering. The running-order review highlights gaps, overlaps,
+unknown YouTube lengths, musical mappings and local media. These are review
+points, not necessarily errors; media-check counts are reported separately.
+Editor checks use applied edits; controller checks use the on-air snapshot when
+active, otherwise the latest saved version. **Test this device's sound** sends a short tone;
 confirm that you hear it. Re-run checks after edits and rehearse on every
 audience device to check its autoplay permissions, sound output and network.
 YouTube duration may not be available until playback, which is reported as

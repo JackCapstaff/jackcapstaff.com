@@ -26,6 +26,10 @@
       <label>Concert interval placeholder <select id="concert-placeholder"><option value="">Choose an image from the library</option></select></label>
       <button id="load-concert-preview">Load saved concert preview</button>
       <p class="hint">Save first, then load the preview to use current linked sets. Upload an interval logo in the media library. Concert edits do not change a running broadcast.</p>
+      <h3>Saved concert running order</h3>
+      <p class="hint">Load the saved concert preview to see the expanded cues and intervals. Reload it after saving changes to this collection or a linked set.</p>
+      <p id="concert-order-status">Load the saved concert preview to see its running order.</p>
+      <ol id="concert-order" class="running-order"></ol>
     </div>
   </section>
   <section class="panel" id="music-links-panel">
@@ -111,6 +115,20 @@
         <button>Add YouTube video</button>
       </form>
       <p class="hint">YouTube length is detected when possible; internet and an embeddable video are required. If detection fails, add the cue and set its length manually. Live streams may not have a fixed length.</p>
+      <details class="bulk-import">
+        <summary>Import a YouTube playlist</summary>
+        <form id="youtube-playlist-form">
+          <label>Playlist link or ID <input id="youtube-playlist-url" required placeholder="https://www.youtube.com/playlist?list=…"></label>
+          <button type="submit">Review playlist</button>
+        </form>
+        <p class="hint">Loads the public or unlisted playlist in YouTube, then adds selected videos separately to your library, not the timeline. YouTube may omit unavailable or private videos: compare the list with your playlist. Imported videos require internet and may not permit embedding.</p>
+        <p id="youtube-playlist-status" role="status" aria-live="polite"></p>
+        <ol id="youtube-playlist-items" class="import-files"></ol>
+        <div class="toolbar">
+          <button id="youtube-playlist-import" type="button" disabled>Import selected videos</button>
+          <button id="youtube-playlist-stop" type="button" hidden>Stop after current video</button>
+        </div>
+      </details>
       </details>
     </aside>
     <section class="panel" id="preview-panel">
@@ -163,9 +181,9 @@
       </form>
     </aside>
   <section class="panel" id="slide-organiser">
-    <div class="toolbar"><h2>Picture cues</h2><button id="delete-selected-cue" type="button" class="danger" disabled>Delete selected cue</button></div>
-    <p class="hint">Select a picture to preview it. Double-click to edit its properties and presenter notes. With a cue selected in this list or the timeline, press Delete to remove it. Audio and text cues remain on the timeline below.</p>
-    <div id="editor-slides" class="editor-slides" aria-label="Picture cues"></div>
+    <div class="toolbar"><h2>Picture running order</h2><button id="delete-selected-cue" type="button" class="danger" disabled>Delete selected cue</button></div>
+    <p class="hint">In timeline order: select a picture to preview it; double-click for properties and presenter notes. With a cue selected here or on the timeline, press Delete to remove it. Audio and text cues remain on the timeline.</p>
+    <ol id="editor-slides" class="editor-slides" aria-label="Picture running order"></ol>
     <p id="editor-slides-empty" class="hint">Add a picture or video from the media library to start.</p>
   </section>
   <section class="panel" id="timeline-panel">
@@ -190,6 +208,7 @@
     <form id="video-settings-form">
       <h2>Video settings</h2>
       <p id="video-settings-name"></p>
+      <p id="video-settings-length" class="hint"></p>
       <div class="field-pair">
         <label>Start in video (seconds) <input name="inPoint" type="number" min="0" step="0.001" required></label>
         <label>Stop in video (seconds) <input name="outPoint" type="number" min="0.1" step="0.001" required></label>

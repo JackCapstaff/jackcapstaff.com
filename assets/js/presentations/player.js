@@ -16,7 +16,7 @@ function loadYoutube() {
   return youtube;
 }
 
-export async function youtubeDuration(asset) {
+export async function youtubeMetadata(asset) {
   const host = element('div', undefined, 'preflight-probe');
   host.setAttribute('aria-hidden', 'true');
   host.style.height = '200px';
@@ -43,13 +43,61 @@ export async function youtubeDuration(asset) {
         if (layer.error || (Number.isFinite(length) && length >= 0.1) || performance.now() - start > 12000) {
           clearInterval(timer);
           if (layer.error) reject(new Error(layer.error));
-          else if (Number.isFinite(length) && length >= 0.1) resolve(Math.round(length * 1000) / 1000);
+          else if (Number.isFinite(length) && length >= 0.1) resolve({
+            duration: Math.round(length * 1000) / 1000,
+            title: layer.yt?.getVideoData?.()?.title || null,
+          });
           else reject(new Error('YouTube did not provide a video duration.'));
         }
       }, 100);
     });
   } finally {
     player.clear();
+    host.remove();
+  }
+}
+
+export async function youtubeDuration(asset) {
+  return (await youtubeMetadata(asset)).duration;
+}
+
+export async function youtubePlaylist(id) {
+  const yt = await loadYoutube();
+  const host = element('div', undefined, 'preflight-probe');
+  host.setAttribute('aria-hidden', 'true');
+  host.style.height = '200px';
+  document.body.append(host);
+  let player;
+  try {
+    return await new Promise((resolve, reject) => {
+      let timer;
+      const finish = (error, value) => {
+        clearTimeout(timer);
+        if (error) reject(error); else resolve(value);
+      };
+      timer = setTimeout(() => finish(new Error('YouTube did not return this playlist. Check that it is public or unlisted and embeddable.')), 15000);
+      const frame = element('iframe');
+      frame.title = 'YouTube playlist import';
+      frame.allow = 'autoplay; encrypted-media';
+      frame.referrerPolicy = 'strict-origin-when-cross-origin';
+      frame.src = 'https://www.youtube-nocookie.com/embed/videoseries?' + new URLSearchParams({
+        enablejsapi: '1', playsinline: '1', listType: 'playlist', list: id, origin: location.origin,
+      });
+      host.append(frame);
+      player = new yt.Player(frame, { events: {
+        onReady: event => event.target.cuePlaylist({ listType: 'playlist', list: id }),
+        onStateChange: event => {
+          if (event.data !== 5) return;
+          const ids = event.target.getPlaylist();
+          if (!Array.isArray(ids) || !ids.length || !ids.every(value => /^[A-Za-z0-9_-]{11}$/.test(value))) {
+            finish(new Error('YouTube returned no usable videos for this playlist.'));
+          } else finish(null, ids);
+        },
+        onError: event => finish(new Error('YouTube playlist could not be loaded (error ' + event.data + ').')),
+      } });
+    });
+  } finally {
+    player?.destroy();
     host.remove();
   }
 }

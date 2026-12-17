@@ -1,6 +1,31 @@
 import { $, element } from './common.js';
 import { PresentationPlayer } from './player.js';
 
+function reviewTimeline(show) {
+  const notes = [];
+  const pictures = show.cues.filter(cue => cue.lane === 'picture').sort((a, b) => a.start - b.start);
+  if (!pictures.length) notes.push('No picture cues in this presentation.');
+  if (pictures[0]?.start > 0.001) notes.push(`The first picture starts at ${pictures[0].start.toFixed(1)}s; review the opening gap.`);
+  for (let index = 1; index < pictures.length; index++) {
+    const previous = pictures[index - 1], cue = pictures[index];
+    const difference = cue.start - (previous.start + previous.duration);
+    if (difference > 0.001) notes.push(`Gap of ${difference.toFixed(1)}s between "${previous.name}" and "${cue.name}"; check the held picture.`);
+    else if (difference < -0.001) notes.push(`Overlap of ${(-difference).toFixed(1)}s between "${previous.name}" and "${cue.name}"; review the crossfade.`);
+  }
+  const unknown = show.cues.filter(cue => cue.kind === 'youtube' && !cue.asset?.duration);
+  if (unknown.length) notes.push(`${unknown.length} YouTube cue(s) have no saved source length; verify their stop points.`);
+  if (show.cues.some(cue => cue.kind === 'youtube')) notes.push('YouTube needs an internet connection and can be interrupted by ads or buffering. Rehearse on the audience device.');
+  if (show.cues.some(cue => cue.asset?.localOnly)) notes.push('Select and test each local video on every audience device; this check cannot inspect those files.');
+  if (show.music) {
+    const events = show.music.events || [];
+    if (!events.length) notes.push('Linked music has no visual events; add a mapping before broadcasting.');
+    const mapped = new Set(events.map(event => event.cueId));
+    const missing = pictures.filter(cue => !mapped.has(cue.id));
+    if (missing.length) notes.push(`${missing.length} picture cue(s) have no direct musical event. They may still run within another event; review intended jumps.`);
+  }
+  return notes;
+}
+
 async function checkAsset(cues, signal) {
   const cue = cues[0];
   if (cue.asset?.localOnly) return 'Warning: local-only video. Choose and rehearse its downloaded copy on EVERY audience/output computer; controller checks cannot verify those files.';
@@ -53,10 +78,14 @@ export function setupPreflight(getShow) {
     $('run-preflight').disabled = true;
     $('cancel-preflight').hidden = false;
     $('preflight-results').replaceChildren();
+    $('preflight-review').replaceChildren(element('li', 'Reviewing the running order...'));
     $('preflight-status').textContent = 'Loading timeline...';
     try {
       const show = await getShow();
       if (!show.cues.length) throw new Error('Add timeline cues before running checks.');
+      const review = reviewTimeline(show);
+      $('preflight-review').replaceChildren(...(review.length ? review : ['No running-order points identified. Still rehearse the complete show.'])
+        .map(note => element('li', note)));
       const groups = new Map();
       for (const cue of show.cues) {
         if (!['image', 'video', 'audio', 'youtube'].includes(cue.kind)) continue;
@@ -88,6 +117,7 @@ export function setupPreflight(getShow) {
       $('preflight-status').textContent = controller.signal.aborted ? 'Checks cancelled. Results are incomplete.'
         : `Media checks finished: ${failed} failed, ${warned} warnings. ${failed || warned ? 'Needs attention.' : 'Ready for rehearsal.'} ${groups.size ? '' : 'No external media to load. '}Test sound and rehearse on every audience device.`;
     } catch (error) {
+      $('preflight-review').replaceChildren(element('li', 'Running-order review could not be completed.'));
       $('preflight-status').textContent = 'Could not check presentation: ' + error.message;
     } finally {
       running = null;

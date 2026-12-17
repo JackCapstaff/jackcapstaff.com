@@ -63,9 +63,16 @@ label { display: grid; gap: 5px; margin: 8px 0; }
 .cue-card.past { opacity: .7; }
 .cue-thumbnail { width: 100%; aspect-ratio: 16 / 9; background: #000; object-fit: contain; display: flex; align-items: center; justify-content: center; overflow: hidden; white-space: pre-wrap; font-size: .85rem; }
 .cue-thumbnail img, .cue-thumbnail video { width: 100%; height: 100%; object-fit: contain; }
-.editor-slides { display: flex; gap: 10px; overflow-x: auto; padding: 4px; }
-.editor-slides .cue-card { flex: 0 0 160px; }
+.editor-slides { display: grid; gap: 6px; max-height: 45vh; overflow-y: auto; padding: 4px; list-style: none; }
+.editor-slides .cue-card { width: 100%; flex-direction: row; align-items: flex-start; }
+.editor-slides .cue-thumbnail { width: 110px; flex: 0 0 110px; }
+.running-order-details { display: grid; gap: 4px; min-width: 0; }
 .editor-slides .cue-card[aria-pressed=true] { border: 2px solid var(--accent); background: #39495f; }
+.running-order { display: grid; gap: 8px; padding-left: 32px; }
+.running-order-row { padding: 8px; border: 1px solid var(--line); border-radius: 6px; }
+.running-order-row > .cue-thumbnail { width: 120px; float: left; margin-right: 12px; }
+.running-order-row::after { content: ''; display: block; clear: both; }
+.running-order-row small, .editor-slides small { color: var(--muted); }
 .collection-sources { display: flex; gap: 8px; overflow-x: auto; padding: 6px 0; }
 .collection-source { flex: 0 0 auto; cursor: grab; }
 #concert-sets { min-height: 65px; border: 1px dashed var(--line); padding: 12px 12px 12px 36px; }

@@ -1,5 +1,5 @@
 import { $, api, config, cueThumbnail, duration, element, limitPosition, message, overlapError } from './common.js';
-import { PresentationPlayer, youtubeDuration } from './player.js';
+import { PresentationPlayer, youtubeDuration, youtubeMetadata, youtubePlaylist } from './player.js';
 import { setupPreflight } from './preflight.js';
 import { folderFiles, powerpointFiles } from './import.js';
 import { readLocalVideo } from './local-media.js';
@@ -22,7 +22,9 @@ async function detectYoutubeDuration(asset) {
       const length = await youtubeDuration(asset);
       const updated = await api(`assets/${asset.id}/youtube-duration`, 'PUT', { duration: length });
       Object.assign(asset, updated);
+      compiledShow = null;
       renderAssets();
+      renderSlides();
       return length;
     })().finally(() => youtubeLookups.delete(asset.id));
     youtubeLookups.set(asset.id, lookup);
@@ -33,6 +35,11 @@ function editSnapshot() { return { title: $('show-title').value, cues: structure
 function historyButtons() {
   $('undo-edit').disabled = !undo.length;
   $('redo-edit').disabled = !redo.length;
+}
+function clearConcertPreview() {
+  concertPreview = { cues: [] };
+  $('concert-order').replaceChildren();
+  $('concert-order-status').textContent = 'Save and reload the concert preview to see its running order.';
 }
 function changed() {
   const next = editSnapshot();
@@ -46,7 +53,7 @@ function changed() {
   dirty = true;
   editVersion += 1;
   compiledShow = null;
-  if (show.programme) concertPreview = { cues: [] };
+  if (show.programme) clearConcertPreview();
   message('Unsaved timeline changes. Apply cue properties, then Save presentation.');
 }
 function canLeaveCue() {
@@ -110,6 +117,19 @@ function focusCueProperties() {
   $('cue-properties-panel').scrollIntoView({ block: 'nearest', behavior: 'smooth' });
   form.elements.name.focus({ preventScroll: true });
 }
+function cueSummary(cue, music) {
+  const mapped = music?.events?.some(event => event.cueId === cue.id);
+  const advance = cue.advance === 'manual' ? 'Hold for Next' : 'Automatic at cue end';
+  return `${cue.start.toFixed(1)}s · ${cue.duration.toFixed(1)}s · ${advance}` +
+    (mapped ? ' · Musical event mapped' : music ? ' · Linked music may control timing' : '');
+}
+function videoSummary(cue, asset) {
+  if (!['video', 'youtube'].includes(cue.kind)) return '';
+  const length = asset?.duration ? `${asset.duration.toFixed(1)}s source` : 'Source length unknown';
+  const fade = cue.transition === 'cut' ? 'cut in' : `${cue.transition} in ${cue.fade}s`;
+  const end = cue.fadeOut ? `fade out ${cue.fadeOut}s` : 'no fade-out';
+  return `${length} · ${cue.offset.toFixed(1)}–${(cue.offset + cue.duration).toFixed(1)}s · ${fade} · ${end}`;
+}
 function renderSlides() {
   const list = $('editor-slides');
   list.replaceChildren();
@@ -122,9 +142,11 @@ function renderSlides() {
     button.setAttribute('aria-pressed', String(cue.id === selected));
     button.setAttribute('aria-label', `Picture ${index + 1}: ${cue.name}`);
     const asset = assets.find(item => item.id === cue.assetId);
-    button.append(cueThumbnail({ ...cue, asset }), element('strong', `${index + 1}. ${cue.name}`),
-      element('span', `${cue.start.toFixed(1)}s · ${cue.duration.toFixed(1)}s`));
-    if (cue.note) button.append(element('small', 'Presenter notes'));
+    const details = element('span', undefined, 'running-order-details');
+    details.append(element('strong', `${index + 1}. ${cue.name}`), element('span', cueSummary(cue, show.music)));
+    if (videoSummary(cue, asset)) details.append(element('small', videoSummary(cue, asset)));
+    if (cue.note) details.append(element('small', 'Presenter notes'));
+    button.append(cueThumbnail({ ...cue, asset }), details);
     button.onclick = () => {
       if (selected !== cue.id && !select(cue.id, false)) return;
       seekPreview(cue.start);
@@ -133,7 +155,9 @@ function renderSlides() {
       if (selected !== cue.id && !select(cue.id, false)) return;
       focusCueProperties();
     };
-    list.append(button);
+    const row = element('li');
+    row.append(button);
+    list.append(row);
   }
 }
 function renderTimeline() {
@@ -431,7 +455,7 @@ function renderProgramme() {
         availableShows.push(added.item);
         if (editVersion === version) {
           show = added.show; dirty = false; lastEdit = editSnapshot();
-          undo.length = redo.length = 0; historyButtons(); concertPreview = { cues: [] };
+          undo.length = redo.length = 0; historyButtons(); clearConcertPreview();
           if (index !== null && index < show.programme.sets.length - 1) {
             show.programme.sets.pop();
             show.programme.sets.splice(index, 0, added.item.id);
@@ -474,12 +498,13 @@ $('concert-mode').onchange = () => {
   }
   show.programme = $('concert-mode').checked ? { sets: [], placeholderId: null } : null;
   formDirty = false;
-  concertPreview = { cues: [] };
+  clearConcertPreview();
   changed();
   renderProgramme();
 };
 function renderMusic() {
   if (!show) return;
+  renderSlides();
   const sectionValue = $('music-section').value;
   const cueValue = $('music-cue').value;
   if (!show.music?.events.some(event => event.id === musicEditing)) musicEditing = null;
@@ -653,7 +678,7 @@ $('add-concert-track').onclick = async () => {
       lastEdit = editSnapshot();
       undo.length = redo.length = 0;
       historyButtons();
-      concertPreview = { cues: [] };
+      clearConcertPreview();
       renderProgramme();
       message('Click track added and concert saved. Open its set below to add visuals; save the set before broadcasting.');
     } else {
@@ -679,9 +704,28 @@ $('concert-placeholder').onchange = () => {
 };
 $('load-concert-preview').onclick = async () => {
   if (dirty || formDirty) { message('Save the concert before loading its preview.', true); return; }
+  const version = editVersion;
   try {
-    concertPreview = await api('shows/' + config.id + '/compiled');
+    const saved = await api('shows/' + config.id + '/compiled');
+    if (editVersion !== version || dirty || formDirty) {
+      message('The collection changed while loading. Save and reload its preview.', true);
+      return;
+    }
+    concertPreview = saved;
     $('preview-time').max = duration(concertPreview.cues);
+    $('concert-order').replaceChildren();
+    for (const cue of concertPreview.cues.filter(item => item.lane === 'picture').sort((a, b) => a.start - b.start)) {
+      const row = element('li', undefined, 'running-order-row');
+      row.append(cueThumbnail(cue));
+      const details = element('div');
+      details.append(element('strong', cue.name), element('div', cue.setName || 'Collection interval'),
+        element('div', cueSummary(cue, concertPreview.music)));
+      const video = videoSummary(cue, cue.asset);
+      if (video) details.append(element('small', video));
+      row.append(details);
+      $('concert-order').append(row);
+    }
+    $('concert-order-status').textContent = 'Showing the saved concert and linked sets as loaded now; reload after editing them.';
     seekPreview(0);
     message('Concert preview loaded from the latest saved sets. Intervals wait for Next.');
   } catch (error) { message('Could not load concert: ' + error.message, true); }
@@ -890,6 +934,101 @@ $('youtube-form').onsubmit = async event => {
   } catch (error) { message(error.message, true); }
   finally { button.disabled = false; }
 };
+let playlistItems = [], playlistBusy = false, playlistStop = false;
+function playlistId(value) {
+  const input = value.trim();
+  if (/^[A-Za-z0-9_-]{10,128}$/.test(input)) return input;
+  let url;
+  try { url = new URL(input); }
+  catch { throw new Error('Enter a YouTube playlist link or playlist ID.'); }
+  if (url.protocol !== 'https:' || !['youtube.com', 'www.youtube.com', 'm.youtube.com', 'youtu.be', 'www.youtu.be'].includes(url.hostname))
+    throw new Error('Use an HTTPS YouTube playlist link.');
+  const id = url.searchParams.get('list');
+  if (!id || !/^[A-Za-z0-9_-]{10,128}$/.test(id)) throw new Error('The link must contain a valid playlist ID (list=...).');
+  return id;
+}
+function playlistControls(busy) {
+  playlistBusy = busy;
+  $('youtube-playlist-form').querySelector('button').disabled = busy;
+  $('youtube-playlist-url').disabled = busy;
+  $('youtube-playlist-import').disabled = busy || !playlistItems.some(item => item.checkbox.checked && !item.imported);
+  $('youtube-playlist-stop').hidden = !busy || !playlistItems.length;
+  for (const item of playlistItems) item.checkbox.disabled = busy || item.imported;
+}
+$('youtube-playlist-form').onsubmit = async event => {
+  event.preventDefault();
+  if (playlistBusy) return;
+  let id;
+  try { id = playlistId($('youtube-playlist-url').value); }
+  catch (error) { message(error.message, true, 'youtube-playlist-status'); return; }
+  playlistItems = [];
+  $('youtube-playlist-items').replaceChildren();
+  playlistControls(true);
+  message('Loading playlist from YouTube...', false, 'youtube-playlist-status');
+  try {
+    const ids = await youtubePlaylist(id);
+    if (ids.length > 500) throw new Error('This playlist has more than 500 videos; split it into smaller playlists before importing.');
+    playlistItems = ids.map((videoId, index) => {
+      const row = element('li');
+      const label = element('label');
+      const checkbox = document.createElement('input');
+      checkbox.type = 'checkbox';
+      const existing = assets.some(asset => asset.kind === 'youtube' && asset.url === videoId);
+      checkbox.checked = !existing;
+      checkbox.onchange = () => playlistControls(false);
+      const status = element('span', `Video ${index + 1}: ${videoId}` + (existing ? ' · already in library (select to add another copy)' : ''));
+      label.append(checkbox, status);
+      row.append(label);
+      $('youtube-playlist-items').append(row);
+      return { videoId, index, checkbox, status, imported: false };
+    });
+    message(`${ids.length} videos returned by YouTube. Compare against your playlist; unavailable or private entries may be missing. Select videos to import.`, false, 'youtube-playlist-status');
+  } catch (error) { message('Could not load playlist: ' + error.message, true, 'youtube-playlist-status'); }
+  finally { playlistControls(false); }
+};
+$('youtube-playlist-stop').onclick = () => {
+  playlistStop = true;
+  message('Stopping after the current video...', false, 'youtube-playlist-status');
+};
+$('youtube-playlist-import').onclick = async () => {
+  if (playlistBusy) return;
+  const selectedItems = playlistItems.filter(item => item.checkbox.checked && !item.imported).reverse();
+  if (!selectedItems.length) return;
+  playlistStop = false;
+  playlistControls(true);
+  let completed = 0, warnings = 0, failure = '';
+  try {
+    for (const item of selectedItems) {
+      if (playlistStop) break;
+      message(`Importing ${completed + 1} of ${selectedItems.length}; reading playlist item ${item.index + 1}...`, false, 'youtube-playlist-status');
+      let metadata = null, warning = '';
+      try { metadata = await youtubeMetadata({ name: 'YouTube video', url: item.videoId }); }
+      catch (error) { warning = 'Metadata unavailable: ' + error.message; }
+      const title = metadata?.title?.trim().slice(0, 255) || `Playlist video ${item.index + 1} (${item.videoId})`;
+      if (!metadata?.title && !warning) warning = 'Title unavailable; rename the cue when adding it.';
+      const asset = await api('assets/youtube', 'POST', { name: title, url: 'https://youtu.be/' + item.videoId });
+      item.imported = true;
+      item.checkbox.checked = false;
+      assets.unshift(asset);
+      if (metadata?.duration) {
+        try { Object.assign(asset, await api(`assets/${asset.id}/youtube-duration`, 'PUT', { duration: metadata.duration })); }
+        catch (error) { warning = (warning ? warning + ' ' : '') + 'Could not save duration: ' + error.message; }
+      }
+      if (warning) warnings++;
+      item.status.textContent = `${title} · added` + (warning ? ' · ' + warning : ` · ${metadata.duration}s`);
+      completed++;
+      renderAssets();
+    }
+  } catch (error) { failure = error.message; }
+  finally {
+    playlistControls(false);
+    message(`${completed} video(s) added to the library. ` +
+      (failure ? `Import stopped: ${failure}. Retry selected videos; completed items are skipped.`
+        : playlistStop ? 'Stopped; retry selected videos to continue.'
+          : `${warnings} need metadata review. No timeline cues were added; set each cue to Hold until Next if wanted.`),
+      !!failure || warnings > 0, 'youtube-playlist-status');
+  }
+};
 function snappedStart(raw, cue, bypass) {
   const start = Math.max(0, Math.round(raw * 1000) / 1000);
   if (!$('timeline-snap').checked || bypass) return start;
@@ -969,6 +1108,10 @@ function openVideoSettings() {
   fields.fadeIn.value = form.elements.fade.value;
   fields.videoFadeOut.value = form.elements.fadeOut.value;
   $('video-settings-name').textContent = cue.name;
+  const asset = assets.find(item => item.id === cue.assetId);
+  $('video-settings-length').textContent = asset?.duration
+    ? `Detected source length: ${asset.duration.toFixed(3)} seconds.`
+    : 'Source length unknown. Verify the video and stop point before performing.';
   $('video-settings-error').textContent = '';
   $('video-settings').showModal();
 }
@@ -1035,7 +1178,7 @@ function restoreEdit(from, to) {
   show.cues = structuredClone(value.cues);
   show.programme = structuredClone(value.programme);
   show.music = structuredClone(value.music);
-  concertPreview = { cues: [] };
+  clearConcertPreview();
   $('show-title').value = value.title;
   lastEdit = editSnapshot();
   dirty = true;
@@ -1177,5 +1320,8 @@ setupPreflight(async () => {
     if (dirty) throw new Error('Save concert changes before running checks.');
     return api('shows/' + config.id + '/readiness');
   }
-  return { ...compiled(), readinessWarnings: dirty ? ['Unsaved editor changes: save before performance.'] : [] };
+  const track = musicTracks.find(item => item.id === show.music?.trackId);
+  const warnings = dirty ? ['Unsaved editor changes: save before performance.'] : [];
+  if (show.music && (!track || track.signature !== show.music.signature)) warnings.push('Linked click track is missing or has changed; reload and review its musical positions.');
+  return { ...compiled(), music: show.music, readinessWarnings: warnings };
 });

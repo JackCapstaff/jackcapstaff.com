@@ -231,6 +231,107 @@ class ConcertToolsBrowserTests(unittest.TestCase):
         item = self.fixture.client.get(f"/presentations/api/shows/{saved['programme']['sets'][0]}").json
         self.assertEqual(item["cues"][0]["assetId"], media["id"])
         self.assertEqual(item["cues"][0]["advance"], "manual")
+        self.page.click("#load-concert-preview")
+        self.page.wait_for_function("document.querySelector('#concert-order-status').textContent.includes('Showing the saved concert')")
+        order = self.page.locator("#concert-order").text_content()
+        self.assertIn("Hold for Next", order)
+        self.assertIn("Interval after", order)
+        self.page.locator("#concert-sets li").last.get_by_role("button", name="Move up").click()
+        self.assertEqual(self.page.locator("#concert-order li").count(), 0)
+        self.assertIn("reload", self.page.locator("#concert-order-status").text_content())
+        self.assertEqual(self.errors, [])
+
+    def test_running_order_video_settings_and_pre_show_review(self):
+        youtube = self.fixture.asset("youtube")
+        self.fixture.client.post("/live/api/tracks", json={"title": "Music", "sections": [
+            {"name": "Opening", "bars": 8, "num": 4, "bpm": 120}]})
+        track = self.fixture.client.get("/presentations/api/music-tracks").json["tracks"][0]
+        music = {"trackId": track["id"], "signature": track["signature"], "events": [
+            {"id": "entry", "section": 0, "bar": 1, "beat": 1, "cueId": "film", "mode": "run"}], "holds": {}}
+        show = self.fixture.save(self.show, [
+            self.fixture.cue("film", kind="youtube", assetId=youtube["id"], duration=10, offset=2,
+                             transition="fade", fade=1, advance="manual"),
+            self.fixture.cue("slide", start=12, duration=5),
+            self.fixture.cue("finish", start=16, duration=5),
+        ], music=music).json
+        self.context.add_init_script("""window.YT = {Player: function(frame, config) {
+            this.getDuration = () => 30; this.getCurrentTime = () => 0; this.getPlayerState = () => 2;
+            this.seekTo = () => {}; this.playVideo = () => {}; this.pauseVideo = () => {};
+            this.mute = () => {}; this.unMute = () => {}; this.setVolume = () => {}; this.destroy = () => {};
+            setTimeout(() => config.events.onReady({target:this}), 0);
+        }};""")
+        self.page.goto("https://studio.test" + show["editUrl"])
+        self.page.wait_for_function("document.querySelectorAll('#editor-slides .cue-card').length === 3")
+        film = self.page.locator("#editor-slides .cue-card").first
+        self.assertIn("Hold for Next", film.text_content())
+        self.assertIn("Musical event mapped", film.text_content())
+        self.assertIn("Source length unknown", film.text_content())
+        self.assertIn("2.0–12.0s", film.text_content())
+        film.dblclick()
+        self.assertIn("Source length unknown", self.page.locator("#video-settings-length").text_content())
+        self.page.click("#cancel-video-settings")
+        self.page.click("#run-preflight")
+        self.page.wait_for_function("document.querySelector('#preflight-status').textContent.includes('Media checks finished')")
+        review = self.page.locator("#preflight-review").text_content()
+        self.assertIn("Gap of 2.0s", review)
+        self.assertIn("Overlap of 1.0s", review)
+        self.assertIn("no saved source length", review)
+        self.assertIn("internet connection", review)
+        self.assertIn("2 picture cue(s) have no direct musical event", review)
+        self.assertEqual(self.errors, [])
+
+    def test_youtube_playlist_import_to_library_and_retry(self):
+        existing = self.fixture.asset("youtube")
+        self.context.route("https://www.youtube-nocookie.com/**", lambda route: route.fulfill(
+            content_type="text/html", body="<html></html>"))
+        self.context.add_init_script("""window.YT = {Player: function(frame, config) {
+            const id = new URL(frame.src).pathname.split('/').pop();
+            this.destroy = () => {}; this.mute = () => {}; this.playVideo = () => {};
+            this.getDuration = () => id === 'BBBBBBBBBBB' ? 0 : 42;
+            this.getVideoData = () => ({title: 'Title ' + id});
+            this.getPlaylist = () => ['AAAAAAAAAAA', 'BBBBBBBBBBB', 'abcdefghijk'];
+            this.cuePlaylist = () => setTimeout(() => config.events.onStateChange({data:5, target:this}), 0);
+            if (id === 'BBBBBBBBBBB') {
+                setTimeout(() => config.events.onError({data:150}), 0);
+            } else setTimeout(() => config.events.onReady({target:this}), 0);
+        }};""")
+        self.page.goto("https://studio.test" + self.show["editUrl"])
+        self.page.wait_for_function("document.querySelector('#status').textContent.includes('Drag media')")
+        self.page.locator("summary").filter(has_text="Import a YouTube playlist").click()
+        self.page.fill("#youtube-playlist-url", "https://example.com/playlist?list=PLabcdefghij")
+        self.page.click("#youtube-playlist-form button")
+        self.assertIn("HTTPS YouTube", self.page.locator("#youtube-playlist-status").text_content())
+        self.page.fill("#youtube-playlist-url", "https://www.youtube.com/playlist?list=PLabcdefghij")
+        self.page.click("#youtube-playlist-form button")
+        self.page.wait_for_function("document.querySelectorAll('#youtube-playlist-items li').length === 3")
+        checks = self.page.locator("#youtube-playlist-items input")
+        self.assertTrue(checks.nth(0).is_checked())
+        self.assertFalse(checks.nth(2).is_checked())
+        self.assertIn("already in library", self.page.locator("#youtube-playlist-items").text_content())
+        failure = {"once": True}
+        def fail_once(route):
+            if failure["once"] and "AAAAAAAAAAA" in route.request.post_data:
+                failure["once"] = False
+                route.fulfill(status=503, content_type="application/json", body='{"error":"Test save failure"}')
+            else:
+                self.serve(route)
+        self.context.route("https://studio.test/presentations/api/assets/youtube", fail_once)
+        self.page.click("#youtube-playlist-import")
+        self.page.wait_for_function("document.querySelector('#youtube-playlist-status').textContent.includes('Import stopped')")
+        self.assertIn("Test save failure", self.page.locator("#youtube-playlist-status").text_content())
+        self.assertTrue(checks.nth(0).is_checked())
+        self.assertTrue(checks.nth(1).is_disabled())
+        self.assertIn("Metadata unavailable", self.page.locator("#youtube-playlist-items").text_content())
+        self.page.click("#youtube-playlist-import")
+        self.page.wait_for_function("document.querySelector('#youtube-playlist-status').textContent.includes('1 video(s) added')")
+        assets = self.fixture.client.get("/presentations/api/assets").json["assets"]
+        added = [asset for asset in assets if asset["kind"] == "youtube" and asset["id"] != existing["id"]]
+        self.assertEqual([asset["url"] for asset in added], ["AAAAAAAAAAA", "BBBBBBBBBBB"])
+        self.assertEqual(added[0]["name"], "Title AAAAAAAAAAA")
+        self.assertEqual(added[0]["duration"], 42)
+        self.assertIsNone(added[1]["duration"])
+        self.assertEqual(self.fixture.client.get(f"/presentations/api/shows/{self.show['id']}").json["cues"], self.show["cues"])
+        self.assertTrue(self.page.locator("#youtube-playlist-import").is_disabled())
         self.assertEqual(self.errors, [])
 
     def test_visual_cut_bypasses_entrance_fade_in_audience(self):
