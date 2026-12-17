@@ -223,6 +223,26 @@ class PresentationTests(unittest.TestCase):
         self.assertFalse(self.client.get(path).json["hasSavedChanges"])
         self.assertEqual(self.guest.get(show["url"] + "state").json["show"]["cues"], [])
 
+    def test_youtube_detected_duration_permissions_and_validation(self):
+        youtube = self.asset("youtube")
+        endpoint = f"/presentations/api/assets/{youtube['id']}/youtube-duration"
+        self.assertEqual(self.guest.put(endpoint, json={"duration": 120}).status_code, 401)
+        self.assertEqual(self.login(self.viewer_id).put(endpoint, json={"duration": 120}).status_code, 403)
+        self.assertEqual(self.login(self.other_id).put(endpoint, json={"duration": 120}).status_code, 404)
+        for value in (None, True, 0, -1, "120", float("inf"), 31536001):
+            self.assertEqual(self.client.put(endpoint, json={"duration": value}).status_code, 400)
+        image = self.asset()
+        self.assertEqual(self.client.put(
+            f"/presentations/api/assets/{image['id']}/youtube-duration", json={"duration": 120}).status_code, 400)
+        response = self.client.put(endpoint, json={"duration": 123.4567})
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json["duration"], 123.457)
+        show = self.create()
+        self.assertEqual(self.save(show, [self.cue(kind="youtube", assetId=youtube["id"],
+                                                  offset=23.457, duration=100)]).status_code, 200)
+        self.assertEqual(self.save(show, [self.cue(kind="youtube", assetId=youtube["id"],
+                                                  offset=24, duration=100)]).status_code, 400)
+
     def test_uploaded_media_and_youtube_validation(self):
         data = {"url": "https://youtu.be/abcdefghijk", "name": "Film excerpt"}
         yt = self.client.post("/presentations/api/assets/youtube", json=data)

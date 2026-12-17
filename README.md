@@ -25,6 +25,26 @@ Administrators and explicitly assigned show operators can open **Media Centre** 
 not a video-file exporter; it can link visual cues to click-track sections.
 Each admin manages their own presentations and reusable media library.
 
+### YouTube video lengths
+
+Adding a YouTube link detects and saves its length using the embedded YouTube
+player, so new timeline cues use the full video where it fits within the 24-hour
+timeline. Older library links are checked when added to a timeline. Existing
+cues are not changed. Select a cue to set its source **Media in point** and
+**Media stop point**; its timeline start is separate. Apply and save changes.
+
+Length detection requires an internet connection and an embeddable YouTube
+video; it may briefly start the video muted to load its metadata. If detection
+fails, a warning is shown and the cue can be set manually; retry by adding the
+asset again. Live streams may not have a fixed duration. Rehearse the chosen
+excerpt and check YouTube playback on each output device.
+
+When a picture-lane video ends, its last frame stays visible through a gap
+until the next picture cue. Explicit fade-outs and blackout still fade or clear
+the image. YouTube is paused slightly before its physical end to avoid its
+end-screen overlay, so the final fraction of a second may be omitted; rehearse
+the ending, especially if its audio is important.
+
 ### Adding existing click tracks to a concert
 
 In the concert editor, choose a **Concert interval placeholder**, then select a

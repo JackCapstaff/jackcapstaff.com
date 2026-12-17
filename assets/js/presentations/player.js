@@ -11,9 +11,47 @@ function loadYoutube() {
       script.onerror = () => { clearTimeout(timer); reject(new Error('YouTube could not load.')); };
       script.src = 'https://www.youtube.com/iframe_api';
       document.head.append(script);
-    });
+    }).catch(error => { youtube = null; throw error; });
   }
   return youtube;
+}
+
+export async function youtubeDuration(asset) {
+  const host = element('div', undefined, 'preflight-probe');
+  host.setAttribute('aria-hidden', 'true');
+  host.style.height = '200px';
+  document.body.append(host);
+  const player = new PresentationPlayer(host, element('p'), element('button'));
+  try {
+    const layer = player.create({ id: 'duration-probe', name: asset.name, kind: 'youtube', lane: 'picture', asset });
+    return await new Promise((resolve, reject) => {
+      const start = performance.now();
+      let requestedPlayback = false;
+      const timer = setInterval(() => {
+        const length = layer.ready && layer.yt?.getDuration?.();
+        if (!layer.error && layer.ready && !length && !requestedPlayback) {
+          requestedPlayback = true;
+          try {
+            layer.yt.mute();
+            layer.yt.playVideo();
+          } catch (error) {
+            clearInterval(timer);
+            reject(new Error('Could not start muted YouTube metadata check: ' + error.message));
+            return;
+          }
+        }
+        if (layer.error || (Number.isFinite(length) && length >= 0.1) || performance.now() - start > 12000) {
+          clearInterval(timer);
+          if (layer.error) reject(new Error(layer.error));
+          else if (Number.isFinite(length) && length >= 0.1) resolve(Math.round(length * 1000) / 1000);
+          else reject(new Error('YouTube did not provide a video duration.'));
+        }
+      }, 100);
+    });
+  } finally {
+    player.clear();
+    host.remove();
+  }
 }
 
 export class PresentationPlayer {
@@ -161,6 +199,12 @@ export class PresentationPlayer {
         }
         wanted.set(active.id, { cue: active, time: active.offset + elapsed, playing,
           opacity: fade * out, volume: active.volume * fade * out, z: lane === 'text' ? 4 : 2 });
+      } else if (lane === 'picture') {
+        const previous = cues.findLast(cue => cue.start + cue.duration <= position);
+        if (previous && ['video', 'youtube'].includes(previous.kind) && !previous.fadeOut) {
+          wanted.set(previous.id, { cue: previous, time: previous.offset + Math.max(0, previous.duration - 0.02),
+            playing: false, opacity: 1, volume: 0, z: 1 });
+        }
       }
       const upcoming = cues.find(cue => cue.start > position && cue.start <= position + 3);
       if (upcoming) wanted.set(upcoming.id, { cue: upcoming, time: upcoming.offset, playing: false,
@@ -203,18 +247,24 @@ export class PresentationPlayer {
         }
       } else if (layer.yt) {
         const yt = layer.yt;
-        if (layer.volume !== volume) {
-          if (volume === 0) yt.mute(); else { yt.setVolume(volume * 100); yt.unMute(); }
-          layer.volume = volume;
+        const length = yt.getDuration?.();
+        const endFrame = Number.isFinite(length) && length > 0
+          ? Math.max(0, length - Math.min(0.25, Math.max(0, length - state.cue.offset) / 4)) : Infinity;
+        const target = Math.min(state.time, endFrame);
+        const playing = state.playing && state.time < endFrame;
+        const outputVolume = state.playing && !playing ? 0 : volume;
+        if (layer.volume !== outputVolume) {
+          if (outputVolume === 0) yt.mute(); else { yt.setVolume(outputVolume * 100); yt.unMute(); }
+          layer.volume = outputVolume;
         }
-        if (Math.abs(yt.getCurrentTime() - state.time) > (state.playing ? 0.7 : 0.05)
+        if (Math.abs(yt.getCurrentTime() - target) > (playing ? 0.7 : 0.05)
           && now - layer.lastSeek > 900) {
-          yt.seekTo(state.time, true);
+          yt.seekTo(target, true);
           layer.lastSeek = now;
         }
         const code = yt.getPlayerState();
-        if (!state.playing && code !== 2 && code !== -1) yt.pauseVideo();
-        else if (state.playing && code !== 1 && code !== 3 && now - layer.lastPlay > 1000 && !this.blocked) {
+        if (!playing && code !== 2 && code !== -1) yt.pauseVideo();
+        else if (playing && code !== 1 && code !== 3 && now - layer.lastPlay > 1000 && !this.blocked) {
           layer.lastPlay = now;
           yt.playVideo();
         }

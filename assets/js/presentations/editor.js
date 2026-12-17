@@ -1,5 +1,5 @@
 import { $, api, config, duration, element, limitPosition, message, overlapError } from './common.js';
-import { PresentationPlayer } from './player.js';
+import { PresentationPlayer, youtubeDuration } from './player.js';
 import { setupPreflight } from './preflight.js';
 import { folderFiles, powerpointFiles } from './import.js';
 import { readLocalVideo } from './local-media.js';
@@ -15,6 +15,20 @@ let musicTracks = [], musicEditing = null;
 let availableShows = [], concertPreview = { cues: [] };
 let uploading = false, importItems = [], importStop = false;
 const newId = () => Array.from(crypto.getRandomValues(new Uint8Array(16)), value => value.toString(16).padStart(2, '0')).join('');
+const youtubeLookups = new Map();
+async function detectYoutubeDuration(asset) {
+  if (!youtubeLookups.has(asset.id)) {
+    const lookup = (async () => {
+      const length = await youtubeDuration(asset);
+      const updated = await api(`assets/${asset.id}/youtube-duration`, 'PUT', { duration: length });
+      Object.assign(asset, updated);
+      renderAssets();
+      return length;
+    })().finally(() => youtubeLookups.delete(asset.id));
+    youtubeLookups.set(asset.id, lookup);
+  }
+  return youtubeLookups.get(asset.id);
+}
 function editSnapshot() { return { title: $('show-title').value, cues: structuredClone(show.cues), programme: structuredClone(show.programme), music: structuredClone(show.music) }; }
 function historyButtons() {
   $('undo-edit').disabled = !undo.length;
@@ -70,6 +84,10 @@ function select(id, redraw = true) {
     $('cue-advance').hidden = cue.lane !== 'picture';
     $('cue-text-fields').hidden = cue.kind !== 'text';
     $('cue-media-fields').hidden = !['video', 'youtube', 'audio'].includes(cue.kind);
+    const asset = assets.find(item => item.id === cue.assetId);
+    $('cue-media-length').textContent = asset?.duration ? `Source length: ${asset.duration} seconds.` : 'Source length is unknown; check the end point before performing.';
+    $('cue-media-end').value = Math.round((cue.offset + cue.duration) * 1000) / 1000;
+    $('cue-media-end').setCustomValidity('');
     $('cue-muted').checked = cue.muted || cue.volume === 0;
     $('cue-marker').checked = !!cue.marker;
     $('cue-marker-label').hidden = cue.lane === 'audio';
@@ -182,7 +200,8 @@ function fadeHandle(cue, edge, scale, button) {
 function add(kind, asset, lane, start) {
   if (show.programme) { message('Add assets to a set presentation; the concert links those sets.', true); return; }
   if (!canLeaveCue()) return;
-  const seconds = kind === 'youtube' ? 10 : kind === 'video' || kind === 'audio' ? asset.duration : 5;
+  const seconds = kind === 'youtube' ? Math.min(asset.duration || 10, 86400 - start)
+    : ['video', 'audio'].includes(kind) ? asset.duration : 5;
   const cue = { id: newId(),
     kind, lane, name: (asset?.name || (kind === 'text' ? 'Text overlay' : 'Black cue')).slice(0, 120),
     start, duration: seconds || 10, transition: 'cut', fade: Math.min(0.8, seconds || 10), fadeOut: 0,
@@ -196,6 +215,24 @@ function add(kind, asset, lane, start) {
     formDirty = false;
     select(cue.id);
   } catch (error) { message(error.message, true); }
+}
+async function addAsset(asset, lane, position, bypass) {
+  if (show.programme) { message('Add assets to a set presentation; the concert links those sets.', true); return; }
+  let warning = '';
+  if (asset.kind === 'youtube' && !asset.duration) {
+    message('Reading YouTube video length...');
+    try { await detectYoutubeDuration(asset); }
+    catch (error) { warning = `Could not detect YouTube length: ${error.message} A 10-second cue was added; set its in and stop points manually.`; }
+  }
+  if (!assets.some(item => item.id === asset.id)) { message('This media was removed while its duration was loading.', true); return; }
+  const seconds = ['video', 'audio', 'youtube'].includes(asset.kind) ? asset.duration || 10 : 5;
+  const start = position === null ? endOfLane(lane) : snappedStart(position, { lane, duration: seconds }, bypass);
+  const previous = show.cues.length;
+  add(asset.kind, asset, lane, start);
+  if (!warning && asset.kind === 'youtube' && asset.duration > 86400 - start) {
+    warning = 'The video was shortened to fit the 24-hour timeline limit. Adjust its in and stop points if needed.';
+  }
+  if (warning && show.cues.length > previous) message(warning, true);
 }
 function endOfLane(lane) { return duration(show.cues.filter(cue => cue.lane === lane)); }
 function renderAssets() {
@@ -216,7 +253,7 @@ function renderAssets() {
     const button = element('button', 'Add to ' + (asset.kind === 'audio' ? 'audio' : 'picture'));
     button.onclick = () => {
       const lane = asset.kind === 'audio' ? 'audio' : 'picture';
-      add(asset.kind, asset, lane, endOfLane(lane));
+      addAsset(asset, lane, null);
     };
     card.append(button);
     const remove = element('button', 'Delete media', 'danger');
@@ -713,9 +750,16 @@ $('youtube-form').onsubmit = async event => {
   const button = event.submitter;
   button.disabled = true;
   try {
-    assets.unshift(await api('assets/youtube', 'POST', { name: $('youtube-name').value, url: $('youtube-url').value }));
+    const asset = await api('assets/youtube', 'POST', { name: $('youtube-name').value, url: $('youtube-url').value });
+    assets.unshift(asset);
     renderAssets();
-    message('YouTube video added. Set its duration and in point on the timeline; full-length videos are supported within the 24-hour timeline.');
+    message('YouTube video added. Reading its length...');
+    try {
+      const length = await detectYoutubeDuration(asset);
+      message(`YouTube video added. Detected length: ${length} seconds. Add it to the timeline, then adjust the in and stop points if needed.`);
+    } catch (error) {
+      message(`YouTube video added, but its length could not be detected: ${error.message} Retry by adding it to the timeline, or set the cue length manually.`, true);
+    }
   } catch (error) { message(error.message, true); }
   finally { button.disabled = false; }
 };
@@ -734,10 +778,10 @@ document.querySelectorAll('.lane').forEach(lane => {
   lane.ondragover = event => event.preventDefault();
   lane.ondrop = event => {
     event.preventDefault();
-    if (!canLeaveCue()) return;
     const raw = (event.clientX - lane.getBoundingClientRect().left) / Number($('timeline-zoom').value);
     const cueId = event.dataTransfer.getData('application/x-studio-cue');
     if (cueId) {
+      if (!canLeaveCue()) return;
       const cue = show.cues.find(cue => cue.id === cueId);
       if (!cue || cue.lane !== lane.dataset.lane) { message('Move this cue within its own lane.', true); return; }
       const start = snappedStart(raw, cue, event.shiftKey);
@@ -754,8 +798,7 @@ document.querySelectorAll('.lane').forEach(lane => {
       if (!asset) return;
       const expected = asset.kind === 'audio' ? 'audio' : 'picture';
       if (expected !== lane.dataset.lane) { message('This asset belongs in the ' + expected + ' lane.', true); return; }
-      const seconds = ['video', 'audio'].includes(asset.kind) ? asset.duration : asset.kind === 'youtube' ? 10 : 5;
-      add(asset.kind, asset, expected, snappedStart(raw, { lane: expected, duration: seconds }, event.shiftKey));
+      addAsset(asset, expected, raw, event.shiftKey);
     }
   };
 });
@@ -763,6 +806,19 @@ $('add-text').onclick = () => add('text', null, 'text', previewNow().position);
 $('add-blank').onclick = () => add('blank', null, 'picture', endOfLane('picture'));
 $('timeline-zoom').oninput = renderTimeline;
 form.oninput = () => { formDirty = true; message('Cue properties changed. Choose Apply cue changes to update the timeline.'); };
+function syncMediaEnd() {
+  const offset = Number(form.elements.offset.value), length = Number(form.elements.duration.value);
+  if (Number.isFinite(offset) && Number.isFinite(length)) $('cue-media-end').value = Math.round((offset + length) * 1000) / 1000;
+  $('cue-media-end').setCustomValidity('');
+}
+form.elements.offset.addEventListener('input', syncMediaEnd);
+form.elements.duration.addEventListener('input', syncMediaEnd);
+$('cue-media-end').addEventListener('input', () => {
+  const end = Number($('cue-media-end').value), offset = Number(form.elements.offset.value);
+  const valid = $('cue-media-end').value !== '' && Number.isFinite(end) && end - offset >= 0.1 - 0.000001;
+  $('cue-media-end').setCustomValidity(valid ? '' : 'The stop point must be at least 0.1 seconds after the in point.');
+  if (valid) form.elements.duration.value = Math.round((end - offset) * 1000) / 1000;
+});
 function volumeLabel() {
   $('cue-volume-value').textContent = Math.round(Number(form.elements.volume.value) * 100) + '%';
 }

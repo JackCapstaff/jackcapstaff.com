@@ -97,6 +97,7 @@
         <label>YouTube link <input id="youtube-url" type="url" required placeholder="https://youtu.be/…"></label>
         <button>Add YouTube video</button>
       </form>
+      <p class="hint">YouTube length is detected when possible; internet and an embeddable video are required. If detection fails, add the cue and set its length manually. Live streams may not have a fixed length.</p>
       <div id="asset-list" class="asset-list"></div>
     </aside>
     <section class="panel">
@@ -126,6 +127,10 @@
         <label id="cue-advance">After this picture cue <select name="advance"><option value="auto">Continue automatically</option><option value="manual">Hold until Next or Play</option></select></label>
         <div id="cue-media-fields">
           <label>Media in point (seconds) <input name="offset" type="number" min="0" step="0.001" required></label>
+          <label>Media stop point (seconds) <input id="cue-media-end" type="number" min="0.1" step="0.001"></label>
+          <p id="cue-media-length" class="hint"></p>
+          <p class="hint">In and stop points are times in the source media; duration is their difference. Timeline start is separate.</p>
+          <p class="hint">Video holds its last frame through gaps until the next picture. A fade-out or blackout still clears it. YouTube may pause slightly before its end to avoid end-screen overlays.</p>
           <label>Volume <input name="volume" type="range" min="0" max="1" step="0.01"><output id="cue-volume-value"></output></label>
           <label><span><input id="cue-muted" type="checkbox"> Mute this cue</span></label>
           <p class="hint">Applies to this use of the asset, in preview and on audience devices. Muting keeps your chosen volume. Apply cue changes, then save.</p>

@@ -713,6 +713,16 @@ def youtube_asset():
     return response_json(asset.to_dict()), 201
 
 
+@presentations_bp.put("/api/assets/<int:asset_id>/youtube-duration")
+def youtube_duration(asset_id):
+    asset = current_app.PresentationAsset.query.filter_by(id=asset_id, user_id=current_user.id).first_or_404()
+    if asset.kind != "youtube":
+        abort(400, description="Only YouTube assets can have a detected YouTube duration.")
+    asset.duration = number(body().get("duration"), "YouTube duration", 0.1, 31536000)
+    current_app.db.session.commit()
+    return response_json(asset.to_dict())
+
+
 @presentations_bp.post("/api/assets/local-video")
 def local_video_asset():
     data = body()

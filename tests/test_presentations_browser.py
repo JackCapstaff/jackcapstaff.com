@@ -12,6 +12,210 @@ from urllib.parse import urlsplit
 
 @unittest.skipUnless(importlib.util.find_spec("playwright"), "Playwright is not installed")
 class PresentationBrowserTests(unittest.TestCase):
+    def test_video_frames_hold_through_gaps_and_respect_picture_cues(self):
+        from playwright.sync_api import Error, sync_playwright
+        from test_presentations import PresentationTests
+
+        fixture = PresentationTests()
+        fixture.setUpClass()
+        fixture.setUp()
+        try:
+            show = fixture.create()
+            with sync_playwright() as playwright:
+                try:
+                    browser = playwright.chromium.launch(headless=True, channel="chrome")
+                except Error as error:
+                    self.skipTest(f"Chrome is unavailable: {error}")
+                context = browser.new_context()
+                def serve(route):
+                    request = route.request
+                    response = fixture.client.open(urlsplit(request.url).path, method=request.method,
+                        data=request.post_data_buffer, content_type=request.headers.get("content-type"))
+                    route.fulfill(status=response.status_code, body=response.data, content_type=response.content_type)
+                    response.close()
+                context.route("http://studio.test/**", serve)
+                context.route("https://www.youtube-nocookie.com/**", lambda route: route.fulfill(
+                    content_type="text/html", body="<html></html>"))
+                page = context.new_page()
+                page.goto("http://studio.test" + show["editUrl"])
+                result = page.evaluate("""async () => {
+                    window.YT = {Player: function(frame, config) {
+                      this.time = 0; this.state = 1; this.destroyed = false;
+                      this.getDuration = () => 10;
+                      this.getCurrentTime = () => this.time;
+                      this.getPlayerState = () => this.state;
+                      this.seekTo = time => { this.time = time; };
+                      this.pauseVideo = () => { this.state = 2; };
+                      this.playVideo = () => { this.state = 1; };
+                      this.mute = () => {}; this.unMute = () => {}; this.setVolume = () => {};
+                      this.destroy = () => { this.destroyed = true; };
+                      setTimeout(() => config.events.onReady({target: this}), 0);
+                    }};
+                    const {PresentationPlayer} = await import('/assets/js/presentations/player.js');
+                    const host = document.createElement('div');
+                    document.body.append(host);
+                    const p = new PresentationPlayer(host, document.createElement('p'), document.createElement('button'));
+                    const cue = {id:'film', name:'Film', lane:'picture', kind:'youtube',
+                      start:0, duration:10, offset:0, fade:0, fadeOut:0, transition:'cut',
+                      volume:1, muted:false, asset:{url:'abcdefghijk'}};
+                    const next = {id:'next', name:'Next', lane:'picture', kind:'blank',
+                      start:20, duration:2, offset:0, fade:0, fadeOut:0, transition:'cut', volume:0};
+                    const show = {cues:[cue, next]};
+                    p.render(show, 0, true);
+                    await new Promise(resolve => setTimeout(resolve, 50));
+                    const layer = p.layers.get('film');
+                    layer.lastSeek = -10000;
+                    p.render(show, 9.9, true);
+                    const nearEnd = {time:layer.yt.time, state:layer.yt.state};
+                    p.render(show, 12, true);
+                    const held = {same:p.layers.get('film') === layer, opacity:layer.node.style.opacity,
+                      time:layer.yt.time, state:layer.yt.state};
+                    p.render(show, 12, true, true);
+                    const black = layer.node.style.opacity;
+                    p.render(show, 20, true);
+                    const replaced = !p.layers.has('film') && p.layers.has('next');
+                    p.render(show, 23, true);
+                    const notRestored = !p.layers.has('film');
+                    p.clear();
+                    const faded = {...cue, fadeOut:1};
+                    p.render({cues:[faded]}, 12, false);
+                    const fadedHeld = p.layers.has('film');
+                    p.clear();
+                    const native = {...cue, id:'native', kind:'video', duration:5, offset:3};
+                    const originalCreate = p.create.bind(p);
+                    p.create = c => {
+                      if (c.kind !== 'video') return originalCreate(c);
+                      const node = document.createElement('div');
+                      host.append(node);
+                      const video = {duration:20, currentTime:8, paused:false, pause() {this.paused=true;},
+                        removeAttribute() {}, load() {}};
+                      const item = {node, cue:c, video, ready:true, lastSeek:0, lastPlay:0};
+                      p.layers.set(c.id, item); return item;
+                    };
+                    const nativeShow = {cues:[native, next]};
+                    p.render(nativeShow, 7, true);
+                    const nativeLayer = p.layers.get('native');
+                    const nativeHeld = {paused:nativeLayer.video.paused, time:nativeLayer.video.currentTime,
+                      opacity:nativeLayer.node.style.opacity};
+                    p.clear(); host.remove();
+                    return {nearEnd, held, black, replaced, notRestored, fadedHeld, nativeHeld};
+                }""")
+                self.assertEqual(result["nearEnd"], {"time": 9.75, "state": 2})
+                self.assertEqual(result["held"], {"same": True, "opacity": "1", "time": 9.75, "state": 2})
+                self.assertEqual(result["black"], "0")
+                self.assertTrue(result["replaced"])
+                self.assertTrue(result["notRestored"])
+                self.assertFalse(result["fadedHeld"])
+                self.assertEqual(result["nativeHeld"], {"paused": True, "time": 8, "opacity": "1"})
+                context.close()
+                browser.close()
+        finally:
+            fixture.tearDown()
+            fixture.tearDownClass()
+
+    def test_youtube_length_import_legacy_retry_and_trim(self):
+        from playwright.sync_api import Error, sync_playwright
+        from test_presentations import PresentationTests
+
+        fixture = PresentationTests()
+        fixture.setUpClass()
+        fixture.setUp()
+        try:
+            legacy = fixture.asset("youtube")
+            show = fixture.save(fixture.create(), [
+                fixture.cue("existing", kind="youtube", assetId=legacy["id"], duration=5)
+            ]).json
+            with sync_playwright() as playwright:
+                try:
+                    browser = playwright.chromium.launch(headless=True, channel="chrome")
+                except Error as error:
+                    self.skipTest(f"Chrome is unavailable: {error}")
+                context = browser.new_context(viewport={"width": 1500, "height": 1000})
+                context.add_init_script("""
+                  window.durationProbeError = false;
+                  window.detectedDuration = 137.25;
+                  window.requirePlaybackForDuration = true;
+                  window.YT = {Player: function(frame, config) {
+                    this.getDuration = () => window.requirePlaybackForDuration && !this.played ? 0 : window.detectedDuration;
+                    this.destroy = () => {};
+                    this.getCurrentTime = () => 0;
+                    this.getPlayerState = () => 2;
+                    this.seekTo = () => {};
+                    this.mute = () => { this.muted = true; };
+                    this.playVideo = () => { this.played = true; window.probeStartedMuted = this.muted; };
+                    this.setVolume = () => {};
+                    setTimeout(() => window.durationProbeError
+                      ? config.events.onError({data: 150}) : config.events.onReady({target: this}), 0);
+                  }};
+                """)
+                def serve(route):
+                    request = route.request
+                    response = fixture.client.open(urlsplit(request.url).path, method=request.method,
+                        data=request.post_data_buffer, content_type=request.headers.get("content-type"))
+                    route.fulfill(status=response.status_code, body=response.data, content_type=response.content_type)
+                    response.close()
+                context.route("http://studio.test/**", serve)
+                context.route("https://www.youtube-nocookie.com/**", lambda route: route.fulfill(
+                    content_type="text/html", body="<html></html>"))
+                page = context.new_page()
+                errors = []
+                page.on("pageerror", lambda error: errors.append(str(error)))
+                page.goto("http://studio.test" + show["editUrl"])
+                page.wait_for_selector(f'.asset-card[data-id="{legacy["id"]}"]')
+                page.locator(f'.asset-card[data-id="{legacy["id"]}"]').get_by_role("button", name="Add to picture").click()
+                page.wait_for_function("document.querySelector('[name=duration]').value === '137.25'")
+                self.assertTrue(page.evaluate("window.probeStartedMuted"))
+                self.assertEqual(page.locator('[name="start"]').input_value(), "5")
+                self.assertEqual(page.locator("#cue-media-end").input_value(), "137.25")
+                self.assertEqual(fixture.client.get("/presentations/api/assets").json["assets"][0]["duration"], 137.25)
+                page.fill('[name="offset"]', "20")
+                page.fill("#cue-media-end", "19")
+                self.assertFalse(page.locator("#cue-media-end").evaluate("node => node.checkValidity()"))
+                page.fill("#cue-media-end", "90.5")
+                self.assertEqual(page.locator('[name="duration"]').input_value(), "70.5")
+                page.click("#cue-form button[type=submit]")
+                page.click("#save-show")
+                page.wait_for_function("document.querySelector('#status').textContent.includes('Presentation saved')")
+                stored = fixture.client.get(f"/presentations/api/shows/{show['id']}").json
+                self.assertEqual(stored["cues"][0]["duration"], 5)
+                self.assertEqual(stored["cues"][1]["offset"], 20)
+                self.assertEqual(stored["cues"][1]["duration"], 70.5)
+                page.reload()
+                page.wait_for_selector(".asset-card")
+                self.assertIn("137.3s", page.locator(f'.asset-card[data-id="{legacy["id"]}"]').text_content())
+                page.fill("#youtube-url", "https://youtu.be/ZYXWVUTSRQP")
+                page.click("#youtube-form button")
+                page.wait_for_function("document.querySelector('#status').textContent.includes('Detected length: 137.25')")
+                card = page.locator(".asset-card").filter(has_text="YouTube video")
+                card.get_by_role("button", name="Add to picture").click()
+                self.assertEqual(page.locator('[name="duration"]').input_value(), "137.25")
+                page.evaluate("window.durationProbeError = true")
+                page.fill("#youtube-name", "Unavailable film")
+                page.fill("#youtube-url", "https://youtu.be/123456789ab")
+                page.click("#youtube-form button")
+                page.wait_for_function("document.querySelector('#status').textContent.includes('length could not be detected')")
+                page.locator(".asset-card").filter(has_text="Unavailable film").get_by_role("button", name="Add to picture").click()
+                page.wait_for_function("document.querySelector('#status').textContent.includes('10-second cue was added')")
+                self.assertEqual(page.locator('[name="duration"]').input_value(), "10")
+                page.fill("#cue-media-end", "8")
+                page.click("#cue-form button[type=submit]")
+                self.assertEqual(page.locator('[name="duration"]').input_value(), "8")
+                page.evaluate("window.durationProbeError = false; window.detectedDuration = 90000")
+                page.fill("#youtube-name", "Long film")
+                page.fill("#youtube-url", "https://youtu.be/123456789ac")
+                page.click("#youtube-form button")
+                page.wait_for_function("document.querySelector('#status').textContent.includes('Detected length: 90000')")
+                page.locator(".asset-card").filter(has_text="Long film").get_by_role("button", name="Add to picture").click()
+                self.assertIn("shortened to fit the 24-hour timeline", page.locator("#status").text_content())
+                self.assertAlmostEqual(float(page.locator('[name="start"]').input_value()) +
+                                       float(page.locator('[name="duration"]').input_value()), 86400)
+                self.assertEqual(errors, [])
+                context.close()
+                browser.close()
+        finally:
+            fixture.tearDown()
+            fixture.tearDownClass()
+
     def test_overlap_drag_fade_handles_and_presenter_saved_changes(self):
         from playwright.sync_api import Error, sync_playwright
         from test_presentations import PresentationTests
@@ -883,6 +1087,7 @@ class PresentationBrowserTests(unittest.TestCase):
                     this.seekTo = time => { this.time = time; this.at = performance.now(); };
                     this.playVideo = () => { if (this.state !== 1) { this.state = 1; this.at = performance.now(); } };
                     this.pauseVideo = () => { this.time = this.getCurrentTime(); this.state = 2; this.at = performance.now(); };
+                    this.getDuration = () => 120;
                     window.testYouTube = this;
                     this.mute = () => {this.muted = true;}; this.unMute = () => {this.muted = false;};
                     this.setVolume = volume => {this.volume = volume;}; this.destroy = () => {};
@@ -959,7 +1164,7 @@ class PresentationBrowserTests(unittest.TestCase):
                 page.locator(".asset-card").filter(has_text="Test audio").get_by_role("button", name="Add to audio").click()
                 page.fill("#youtube-url", "https://youtu.be/abcdefghijk")
                 page.click("#youtube-form button")
-                page.wait_for_function("document.querySelector('#status').textContent.includes('YouTube video added')")
+                page.wait_for_function("document.querySelector('#status').textContent.includes('Detected length: 120')")
                 page.locator(".asset-card").filter(has_text="YouTube video").get_by_role("button", name="Add to picture").click()
                 page.fill('[name="duration"]', "2")
                 page.select_option('[name="transition"]', "crossfade")
@@ -1046,8 +1251,9 @@ class PresentationBrowserTests(unittest.TestCase):
                 page.wait_for_url("**/control/")
                 page.wait_for_function("document.querySelector('#status').textContent.includes('Ready')")
                 page.click("#run-preflight")
-                page.wait_for_function("document.querySelector('#preflight-status').textContent.includes('0 failed, 1 warnings')")
+                page.wait_for_function("document.querySelector('#preflight-status').textContent.includes('0 failed, 0 warnings')")
                 self.assertIn("initial playback data", page.locator("#preflight-results").text_content())
+                self.assertIn("YouTube embed ready", page.locator("#preflight-results").text_content())
                 page.select_option("#placeholder-asset", label="Opening image.png")
                 page.click("#save-placeholder")
                 page.wait_for_function("document.querySelector('#status').textContent.includes('Broadcast updated')")
