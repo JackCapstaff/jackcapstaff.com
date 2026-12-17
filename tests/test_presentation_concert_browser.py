@@ -353,6 +353,71 @@ class ConcertToolsBrowserTests(unittest.TestCase):
         self.assertEqual(self.errors, [])
         audience.close()
 
+    def test_presenter_current_next_and_live_status(self):
+        image = self.fixture.asset()
+        show = self.fixture.save(self.show, [
+            self.fixture.cue("first", kind="image", assetId=image["id"], duration=1,
+                             advance="manual", note="First note"),
+            self.fixture.cue("caption", kind="text", lane="text", start=0.2, duration=0.5, fade=0,
+                             text="Words", fontSize=6, color="#ffffff", position="bottom"),
+            self.fixture.cue("second", start=1, duration=5, note="Second note"),
+        ]).json
+        self.page.goto("https://studio.test" + show["controlUrl"])
+        self.page.wait_for_function("document.querySelector('#status').textContent.includes('Ready.')")
+        self.assertEqual(self.page.locator("#progression-status").text_content(), "OFF AIR")
+        self.page.click('[data-action="start"]')
+        self.page.wait_for_function("document.querySelector('#progression-status').textContent === 'WAITING FOR NEXT'")
+        self.assertEqual(self.page.locator("#current-cue-name").text_content(), "first")
+        self.assertIn("second", self.page.locator("#up-next").text_content())
+        self.assertIn("Second note", self.page.locator("#next-operator-note").text_content())
+        self.assertIn("First note", self.page.locator("#operator-note").text_content())
+        self.assertIn("Pauses linked music", self.page.locator(".cut-controls .cut-warning").text_content())
+        self.assertTrue(self.page.locator("#cut-music-option").is_hidden())
+        self.page.click("#blackout")
+        self.page.wait_for_function("document.querySelector('#output-warning').textContent.includes('BLACKOUT')")
+        self.page.click("#blackout")
+        self.page.wait_for_function("document.querySelector('#output-warning').hidden")
+        self.page.click('[data-action="next"]')
+        self.page.wait_for_function("document.querySelector('#current-cue-name').textContent === 'second'")
+        self.assertEqual(self.page.locator("#progression-status").text_content(), "AUTO-ADVANCING")
+        self.page.click('[data-action="pause"]')
+        self.page.wait_for_function("document.querySelector('#progression-status').textContent === 'PAUSED'")
+        self.page.click('[data-action="stop"]')
+        self.page.wait_for_function("document.querySelector('#progression-status').textContent === 'OFF AIR'")
+        self.assertEqual(self.page.locator("#operator-note").text_content(), "")
+        self.assertEqual(self.errors, [])
+
+    def test_preview_and_live_scrub_with_linked_music(self):
+        self.fixture.client.post("/live/api/tracks", json={"title": "Scrub score", "sections": [
+            {"name": "Music", "bars": 8, "num": 4, "bpm": 120, "countIn": 0}]})
+        track = self.fixture.client.get("/presentations/api/music-tracks").json["tracks"][0]
+        music = {"trackId": track["id"], "signature": track["signature"], "events": [
+            {"id": "entry", "section": 0, "bar": 1, "beat": 1, "cueId": "Entrance", "mode": "run"}], "holds": {}}
+        show = self.fixture.save(self.show, self.show["cues"], music=music).json
+        self.page.goto("https://studio.test" + show["editUrl"])
+        self.page.wait_for_function("document.querySelector('#status').textContent.includes('Drag media')")
+        self.page.locator("#preview-scrub").fill("15")
+        self.page.wait_for_function("document.querySelector('#preview-scrub-position').textContent === '15.0 s'")
+        self.assertAlmostEqual(self.fixture.client.get(f"/presentations/api/shows/{show['id']}/live").json["position"], 0)
+        self.page.goto("https://studio.test" + show["controlUrl"])
+        self.page.wait_for_function("document.querySelector('#status').textContent.includes('Ready.')")
+        self.page.click('[data-action="start"]')
+        player = self.page.frame_locator("#music-performer")
+        player.locator("#btn-play").click()
+        self.page.wait_for_function("document.querySelector('#music-connection').textContent.includes('Playing')")
+        self.page.locator("#live-scrub").fill("30")
+        self.assertLess(self.fixture.client.get(f"/presentations/api/shows/{show['id']}/live").json["position"], 10)
+        self.assertEqual(self.page.locator("#seek-time").input_value(), "30")
+        self.page.click('#seek-form button[type="submit"]')
+        self.page.wait_for_function("document.querySelector('#clock').textContent.startsWith('30.')")
+        self.page.wait_for_function("""() => {
+            const button = document.querySelector('#music-performer').contentDocument?.querySelector('#btn-play');
+            return button && (button.textContent.includes('Resume') || button.textContent.includes('Start'));
+        }""")
+        self.assertIn("Visual-only override", self.page.locator("#music-connection").text_content())
+        self.page.wait_for_function("document.querySelector('#progression-status').textContent.includes('MUSIC PAUSED (VISUAL ONLY)')")
+        self.assertEqual(self.errors, [])
+
     def test_music_linked_cut_requires_mapping_and_jumps_both(self):
         self.fixture.client.post("/live/api/tracks", json={"title": "Cut score", "sections": [
             {"name": "Music", "bars": 8, "num": 4, "bpm": 120, "countIn": 0}]})
@@ -367,6 +432,9 @@ class ConcertToolsBrowserTests(unittest.TestCase):
         player = self.page.frame_locator("#music-performer")
         player.locator("#btn-play").click()
         self.page.wait_for_function("document.querySelector('#music-connection').textContent.includes('Playing')")
+        self.page.wait_for_function("document.querySelector('#progression-status').textContent.startsWith('FOLLOWING MUSIC')")
+        self.assertTrue(self.page.locator("#cut-music-option").is_visible())
+        self.assertIn("musical transport", self.page.locator("#next-action-help").text_content())
         self.page.click("#cut-next-music")
         self.assertIn("no musical event", self.page.locator("#status").text_content())
         self.assertIsNone(self.fixture.guest.get(show["url"] + "state").json["cutCue"])
@@ -376,6 +444,7 @@ class ConcertToolsBrowserTests(unittest.TestCase):
             return button && (button.textContent.includes('Resume') || button.textContent.includes('Start'));
         }""")
         self.assertIn("Visual-only override", self.page.locator("#music-connection").text_content())
+        self.page.wait_for_function("document.querySelector('#progression-status').textContent.includes('MUSIC PAUSED (VISUAL ONLY)')")
         self.page.wait_for_function("document.querySelector('#clock').textContent.startsWith('30.')")
         self.assertEqual(self.fixture.guest.get(show["url"] + "state").json["cutCue"], "Finale")
         events.append({"id": "second", "section": 0, "bar": 3, "beat": 1, "cueId": "Finale", "mode": "run"})

@@ -65,8 +65,13 @@ class PresentationBrowserTests(unittest.TestCase):
                     await new Promise(resolve => setTimeout(resolve, 50));
                     const layer = p.layers.get('film');
                     layer.lastSeek = -10000;
+                    layer.yt.time = 8.1;
+                    p.render(show, 7.5, true);
+                    const ahead = {time:layer.yt.time, state:layer.yt.state};
+                    layer.lastSeek = -10000;
                     p.render(show, 9.9, true);
                     const nearEnd = {time:layer.yt.time, state:layer.yt.state};
+                    const related = new URL(layer.node.querySelector('iframe').src).searchParams.get('rel');
                     p.render(show, 12, true);
                     const held = {same:p.layers.get('film') === layer, opacity:layer.node.style.opacity,
                       time:layer.yt.time, state:layer.yt.state};
@@ -98,10 +103,12 @@ class PresentationBrowserTests(unittest.TestCase):
                     const nativeHeld = {paused:nativeLayer.video.paused, time:nativeLayer.video.currentTime,
                       opacity:nativeLayer.node.style.opacity};
                     p.clear(); host.remove();
-                    return {nearEnd, held, black, replaced, notRestored, fadedHeld, nativeHeld};
+                    return {ahead, nearEnd, held, related, black, replaced, notRestored, fadedHeld, nativeHeld};
                 }""")
-                self.assertEqual(result["nearEnd"], {"time": 9.75, "state": 2})
-                self.assertEqual(result["held"], {"same": True, "opacity": "1", "time": 9.75, "state": 2})
+                self.assertEqual(result["ahead"], {"time": 7.5, "state": 2})
+                self.assertEqual(result["nearEnd"], {"time": 8, "state": 2})
+                self.assertEqual(result["held"], {"same": True, "opacity": "1", "time": 8, "state": 2})
+                self.assertEqual(result["related"], "0")
                 self.assertEqual(result["black"], "0")
                 self.assertTrue(result["replaced"])
                 self.assertTrue(result["notRestored"])
@@ -328,7 +335,7 @@ class PresentationBrowserTests(unittest.TestCase):
                 page.click('[data-action="pause"]')
                 page.wait_for_function("document.querySelector('#clock').textContent.includes('Paused')")
                 page.fill("#seek-time", "7")
-                page.locator("#seek-form button").click()
+                page.locator('#seek-form button[type="submit"]').click()
                 viewer.wait_for_function("document.querySelector('[data-cue=\"second\"]')?.style.opacity === '0.5'")
                 updated = fixture.save(stored, [fixture.cue("replacement", kind="image", assetId=replacement["id"], duration=15)]).json
                 page.wait_for_selector("#saved-changes", state="visible")
@@ -522,6 +529,7 @@ class PresentationBrowserTests(unittest.TestCase):
                 self.assertEqual(viewer.locator('[data-cue="0/interval-0"]').evaluate("node => node.style.opacity"), "0")
                 viewer.wait_for_selector('[data-cue="0/interval-0"] img')
                 page.wait_for_function("document.querySelector('#music-connection').textContent.includes('Waiting for pedal')")
+                page.wait_for_function("document.querySelector('#progression-status').textContent.includes('MUSIC WAITING FOR PEDAL')")
                 path = f"/presentations/api/shows/{concert['id']}/live"
                 live = fixture.client.get(path).json
                 self.assertEqual(len(live["show"]["music"]["track"]["sections"]), 5)
@@ -1321,7 +1329,7 @@ class PresentationBrowserTests(unittest.TestCase):
                 viewer.wait_for_selector("#preview iframe", timeout=6000)
                 page.click('[data-action="pause"]')
                 page.fill("#seek-time", "4.5")
-                page.click("#seek-form button")
+                page.click('#seek-form button[type="submit"]')
                 viewer.wait_for_selector("#preview iframe")
                 page.click('[data-action="black"]')
                 viewer.wait_for_function("[...document.querySelectorAll('#preview .media-layer')].every(el => el.style.opacity === '0')")

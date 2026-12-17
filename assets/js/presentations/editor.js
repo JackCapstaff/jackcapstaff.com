@@ -167,6 +167,7 @@ function renderTimeline() {
   const end = Math.max(30, duration(show.cues) + 10);
   $('timeline').style.width = Math.max(600, end * scale) + 'px';
   $('timeline-scrub').max = duration(show.cues);
+  $('preview-scrub').max = duration(show.cues);
   $('preview-time').max = duration(show.cues);
   $('time-ruler').replaceChildren();
   const step = Math.max(scale < 10 ? 30 : 10, Math.ceil(end / 3000) * 10);
@@ -713,6 +714,7 @@ $('load-concert-preview').onclick = async () => {
     }
     concertPreview = saved;
     $('preview-time').max = duration(concertPreview.cues);
+    $('preview-scrub').max = duration(concertPreview.cues);
     $('concert-order').replaceChildren();
     for (const cue of concertPreview.cues.filter(item => item.lane === 'picture').sort((a, b) => a.start - b.start)) {
       const row = element('li', undefined, 'running-order-row');
@@ -1277,6 +1279,7 @@ for (const id of ['time-ruler', 'timeline-playhead']) {
   };
 }
 $('timeline-scrub').oninput = event => seekPreview(Number(event.target.value));
+$('preview-scrub').oninput = event => seekPreview(Number(event.target.value));
 $('preview-play').onclick = () => {
   const now = previewNow();
   preview = { position: now.position >= duration(compiled().cues) - 0.002 ? 0 : now.position,
@@ -1306,6 +1309,8 @@ async function init() {
       $('preview-play').textContent = now.playing ? 'Pause preview' : 'Play preview';
       if (document.activeElement !== $('preview-time')) $('preview-time').value = now.position.toFixed(1);
       $('timeline-scrub').value = now.position;
+      $('preview-scrub').value = now.position;
+      $('preview-scrub-position').textContent = now.position.toFixed(1) + ' s';
       $('timeline-position').textContent = now.position.toFixed(1) + ' s';
       $('timeline-playhead').style.left = now.position * Number($('timeline-zoom').value) + 'px';
       requestAnimationFrame(frame);

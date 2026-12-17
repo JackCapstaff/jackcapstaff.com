@@ -134,6 +134,10 @@
     <section class="panel" id="preview-panel">
       <h2>Preview</h2>
       <div id="preview" class="screen"></div>
+      <label>Scrub preview (does not affect audience)
+        <input id="preview-scrub" type="range" min="0" max="0" step="0.001" value="0">
+        <output id="preview-scrub-position">0.0 s</output>
+      </label>
       <div class="toolbar">
         <button id="preview-play">Play preview</button>
         <button id="preview-next">Next picture cue</button>
@@ -162,7 +166,7 @@
           <button type="button" id="open-video-settings">Video settings…</button>
           <p id="cue-media-length" class="hint"></p>
           <p class="hint">In and stop points are times in the source media; duration is their difference. Timeline start is separate.</p>
-          <p class="hint">Video holds its last frame through gaps until the next picture. A fade-out or blackout still clears it. YouTube may pause slightly before its end to avoid end-screen overlays.</p>
+          <p class="hint">Video holds its last frame through gaps until the next picture. A fade-out or blackout still clears it. YouTube pauses up to two seconds early to reduce end-screen overlays; its own overlays may still appear.</p>
           <label>Volume <input name="volume" type="range" min="0" max="1" step="0.01"><output id="cue-volume-value"></output></label>
           <label><span><input id="cue-muted" type="checkbox"> Mute this cue</span></label>
           <p class="hint">Applies to this use of the asset, in preview and on audience devices. Muting keeps your chosen volume. Apply cue changes, then save.</p>

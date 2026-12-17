@@ -41,9 +41,18 @@ excerpt and check YouTube playback on each output device.
 
 When a picture-lane video ends, its last frame stays visible through a gap
 until the next picture cue. Explicit fade-outs and blackout still fade or clear
-the image. YouTube is paused slightly before its physical end to avoid its
-end-screen overlay, so the final fraction of a second may be omitted; rehearse
-the ending, especially if its audio is important.
+the image. YouTube is paused up to two seconds before its physical end to
+reduce end-screen overlays, so the final video and audio may be omitted;
+rehearse the ending, especially if its audio is important. YouTube controls its
+own titles, branding and recommendations; the embed cannot guarantee that
+these overlays are hidden. Related videos are limited to the same channel.
+For uninterrupted endings, consider a permitted local video copy.
+
+Use the editor's preview scrubber to inspect the timeline without changing the
+audience. The controller's scrubber stages a position until **Seek audience
+visuals** is pressed; it then affects the live audience. With linked music,
+this pauses music and moves visuals only. Use a mapped musical jump or Play /
+resume to reconnect; rehearse the recovery before performing.
 
 ### Building a collection
 
@@ -156,8 +165,8 @@ file is not automatically sent to a different audience computer.
   stopping the clock. **Return to show** clears both, any placeholder and test
   pattern at the existing position. A placeholder-paused timeline remains
   paused until Play/resume; mute retains the individual cue-volume settings.
-- **Cut to next picture (visual only)** jumps to the next picture without its
-  entrance fade and pauses linked music. **Cut to next picture + music** jumps
+- **Cut picture only** jumps to the next picture without its
+  entrance fade and pauses linked music. **Cut picture + music** jumps
   both via that picture's mapped musical event; if none exists or the music
   transport is disconnected, it refuses the cut. The cut is a live override;
   it does not change saved transitions, and fade-out and blackout still apply.
@@ -353,9 +362,14 @@ non-embeddable; rehearse each on the audience device. Playlists are limited to
    and choose **Start broadcast**. The controller provides Next/Previous,
    pause/play, seeking, cue jumps and blackout (picture and sound).
    Its monitor is muted unless **Hear media on this control device** is enabled.
-   The controller also shows **Up next** and a **Slide navigator** thumbnail
-   grid for all picture/text cues, including earlier slides. Current view,
-   Up next and the scrollable grid sit side by side on desktop and stack
+   The controller shows the current picture, its status and notes, the **Next
+   picture** thumbnail and notes, and a **Slide navigator** thumbnail grid for
+   all picture/text cues, including earlier slides. The status distinguishes
+   off air, paused, waiting for Next, automatic and musical progression;
+   blackout and test-pattern warnings are separate because the clock can
+   continue. The normal Next control follows the linked musical transport when
+   present; the separately grouped cuts bypass the picture's entrance.
+   Current view, next picture and the scrollable grid sit side by side on desktop and stack
    on smaller screens. Selecting a
    thumbnail jumps to that cue and plays all timeline layers from there.
    Current and past slides are marked; the audience sees none of these controls.

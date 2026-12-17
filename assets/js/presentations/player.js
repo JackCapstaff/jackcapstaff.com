@@ -180,7 +180,7 @@ export class PresentationPlayer {
         frame.allow = 'autoplay; encrypted-media; fullscreen';
         frame.referrerPolicy = 'strict-origin-when-cross-origin';
         frame.src = 'https://www.youtube-nocookie.com/embed/' + cue.asset.url + '?' + new URLSearchParams({
-          enablejsapi: '1', playsinline: '1', controls: '0', disablekb: '1', origin: location.origin,
+          enablejsapi: '1', playsinline: '1', controls: '0', disablekb: '1', rel: '0', origin: location.origin,
         });
         node.append(frame);
         layer.yt = new yt.Player(frame, { events: {
@@ -296,16 +296,17 @@ export class PresentationPlayer {
       } else if (layer.yt) {
         const yt = layer.yt;
         const length = yt.getDuration?.();
+        const currentTime = yt.getCurrentTime();
         const endFrame = Number.isFinite(length) && length > 0
-          ? Math.max(0, length - Math.min(0.25, Math.max(0, length - state.cue.offset) / 4)) : Infinity;
+          ? Math.max(0, length - Math.min(2, length / 4, Math.max(0, length - state.cue.offset) / 2)) : Infinity;
         const target = Math.min(state.time, endFrame);
-        const playing = state.playing && state.time < endFrame;
+        const playing = state.playing && state.time < endFrame && currentTime < endFrame;
         const outputVolume = state.playing && !playing ? 0 : volume;
         if (layer.volume !== outputVolume) {
           if (outputVolume === 0) yt.mute(); else { yt.setVolume(outputVolume * 100); yt.unMute(); }
           layer.volume = outputVolume;
         }
-        if (Math.abs(yt.getCurrentTime() - target) > (playing ? 0.7 : 0.05)
+        if (Math.abs(currentTime - target) > (playing ? 0.7 : 0.05)
           && now - layer.lastSeek > 900) {
           yt.seekTo(target, true);
           layer.lastSeek = now;

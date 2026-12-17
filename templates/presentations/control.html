@@ -7,38 +7,61 @@
     <p>The editor has a newer saved version. The current broadcast keeps its original files until you load those changes. This also applies to edits in linked concert sets.</p>
     <button id="load-saved-changes" class="primary">Load saved changes / restart broadcast</button>
   </section>
+  <div class="presenter-workspace">
+    <section class="panel">
+      <h2>Current view</h2>
+      <div id="preview" class="screen controller-screen"></div>
+      <p id="player-status" role="status"></p><button id="allow-playback" hidden>Allow media playback</button>
+      <p id="current-cue-name" class="presenter-cue-name">No broadcast running</p>
+      <p id="progression-status" class="progression-status" role="status" aria-live="polite">OFF AIR</p>
+      <p id="output-warning" class="output-warning" role="status" hidden></p>
+      <p id="cue-countdown"></p>
+      <h3>Presenter notes</h3><p id="operator-note"></p>
+    </section>
+    <section class="panel"><h2>Next picture</h2><div id="up-next" class="cue-grid"></div><p id="up-next-status"></p><h3>Next presenter notes</h3><p id="next-operator-note"></p></section>
+    <section class="panel"><h2>Slide navigator</h2>
+      <p class="hint">Choose a cue to jump there and play, including earlier slides. During a broadcast this affects the live audience.</p>
+      <div id="cue-buttons" class="cue-grid"></div>
+    </section>
+  </div>
+  <section class="panel live-controls">
+    <h2>Live controls</h2>
+    <div class="toolbar">
+    <button data-action="start" class="primary">Start / restart broadcast</button>
+    <button data-action="previous">Previous cue</button>
+    <button data-action="play">Play / resume</button>
+    <button data-action="pause">Pause / hold</button>
+    <button data-action="next" class="next-control">Next cue</button>
+    <button data-action="stop">Stop broadcast</button>
+    <button data-action="placeholder" id="show-placeholder" disabled>Show placeholder / pause</button>
+    </div>
+    <p id="next-action-help" class="hint">Next follows the presentation's normal progression and saved transitions.</p>
+    <form id="seek-form">
+      <h3>Scrub audience visuals</h3>
+      <label>Choose position (seconds)
+        <input id="live-scrub" type="range" min="0" max="0" step="0.1" value="0">
+        <input id="seek-time" type="number" min="0" step="0.1" required value="0">
+      </label>
+      <button type="submit">Seek audience visuals</button>
+      <button type="button" id="reset-live-scrub">Use current position</button>
+      <output id="clock">0.0 s</output>
+      <p class="cut-warning">Seeking affects the live audience. With linked music, it pauses the music and moves visuals only; use a mapped musical jump or Play / resume to reconnect.</p>
+    </form>
+    <div class="cut-controls">
+      <h3>Immediate cuts to next picture</h3>
+      <p class="hint">Skip the next picture's entrance transition. These are separate from normal Next.</p>
+      <div class="toolbar">
+        <div><button id="cut-next-visual" type="button">Cut picture only</button><p class="cut-warning">Pauses linked music.</p></div>
+        <div id="cut-music-option" hidden><button id="cut-next-music" type="button" hidden>Cut picture + music</button><p class="hint">Requires a musical event mapped to the next picture.</p></div>
+      </div>
+    </div>
+  </section>
   <section id="linked-music" class="panel" hidden>
     <h2>Linked musical transport</h2>
     <p>Use this click-track view (including its pedal input) to lead the presentation. Start the music here after starting the broadcast. Keep focus in this view for keyboard pedals; MIDI can be enabled in its pedal settings.</p>
     <p id="music-connection" role="status"></p>
     <iframe id="music-performer" title="Linked click-track performance" allow="autoplay; midi"></iframe>
   </section>
-  <div class="presenter-workspace">
-    <section class="panel">
-      <h2>Current view</h2>
-      <div id="preview" class="screen controller-screen"></div>
-      <p id="player-status" role="status"></p><button id="allow-playback" hidden>Allow media playback</button>
-      <p id="cue-countdown" role="status"></p>
-      <h3>Presenter notes</h3><p id="operator-note"></p>
-    </section>
-    <section class="panel"><h2>Up next</h2><div id="up-next" class="cue-grid"></div><p id="up-next-status" role="status"></p><h3>Next presenter notes</h3><p id="next-operator-note"></p></section>
-    <section class="panel"><h2>Slide navigator</h2>
-      <p class="hint">Choose a cue to jump there and play, including earlier slides. During a broadcast this affects the live audience.</p>
-      <div id="cue-buttons" class="cue-grid"></div>
-    </section>
-  </div>
-  <div class="toolbar">
-    <button data-action="start" class="primary">Start / restart broadcast</button>
-    <button data-action="previous">Previous cue</button>
-    <button data-action="play">Play / resume</button>
-    <button data-action="pause">Pause / hold</button>
-    <button data-action="next">Next cue</button>
-    <button id="cut-next-visual" type="button">Cut to next picture (visual only)</button>
-    <button id="cut-next-music" type="button" hidden>Cut to next picture + music</button>
-    <button data-action="stop">Stop broadcast</button>
-    <button data-action="placeholder" id="show-placeholder" disabled>Show placeholder / pause</button>
-  </div>
-  <p class="hint">Cut skips the next picture's entrance transition. Visual-only cut pauses linked music; music + visual cut requires a mapped musical event for the next picture.</p>
   <div class="toolbar emergency-controls">
     <strong>Emergency output</strong>
     <button data-action="black" id="blackout" class="danger">Blackout</button>
@@ -96,10 +119,6 @@
     <a class="button" href="{{ url_for('presentations.local_player', show_id=show.id) }}" target="_blank" rel="noopener">Open local playback and cache tools</a>
     <p class="hint">Prepare on the actual output computer before disconnecting. Local playback is independent of the online broadcast and does not play linked click-track audio. YouTube cannot be cached.</p>
   </section>
-  <form id="seek-form" class="toolbar">
-    <label>Go to time (seconds) <input id="seek-time" type="number" min="0" step="0.1" required value="0"></label>
-    <button>Seek</button><output id="clock">0.0 s</output>
-  </form>
   <p id="status" role="status" aria-live="polite"></p>
   <label><span><input id="monitor-sound" type="checkbox"> Hear media on this control device</span></label>
   <p class="hint">The control monitor is muted by default to avoid double audio. Audience sound follows each cue's volume. Audience browsers may need one click to allow sound. Browser/YouTube/network timing is approximate; use a wired screen for critical projection.</p>

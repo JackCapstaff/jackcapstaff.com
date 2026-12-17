@@ -1,4 +1,4 @@
-import { $, api, config, cueThumbnail, element, limitPosition, message } from './common.js';
+import { $, api, config, cueThumbnail, duration, element, limitPosition, message } from './common.js';
 import { PresentationPlayer } from './player.js';
 import { setupPreflight } from './preflight.js';
 import { musicalVisualState } from './music.js';
@@ -10,9 +10,11 @@ player.muted = true;
 let state = null, received = 0, queue = Promise.resolve(), connected = true;
 let slides = [], nextId = null, cards = [];
 let musicSession = null, musicKey = null, musicPlaying = false, musicLastSeen = 0, musicTimedOut = false;
+let musicTransport = null;
 let musicSuppressed = false;
 let visualOverride = false;
 let pendingCut = null;
+let scrubEdited = false;
 let cutTimer = null;
 function clearPendingCut() {
   clearTimeout(cutTimer);
@@ -33,6 +35,7 @@ window.addEventListener('message', event => {
     clearPendingCut();
     musicSuppressed = true;
     musicPlaying = false;
+    musicTransport = null;
     command('music', { session: musicSession, eventId: null, playing: false });
     message('Linked musical control failed: ' + event.data.message, true);
     return;
@@ -44,6 +47,7 @@ window.addEventListener('message', event => {
   if (![value.section, value.bar, value.beat, value.run].every(Number.isInteger) ||
       !Number.isFinite(value.delay) || !Number.isFinite(value.sent)) return;
   musicLastSeen = performance.now();
+  musicTransport = { playing: value.playing, suspended: value.suspended, phase: value.phase };
   if (musicSuppressed && value.playing && !value.suspended && !musicTimedOut && state.placeholder) {
     // Placeholder stays selected until the operator explicitly resumes from this controller.
     sendMusic('pause');
@@ -99,27 +103,54 @@ function buttons() {
     $('rehearsal-points').append(button);
   }
 }
-function navigation(position) {
+function navigation(position, playing) {
   for (const { cue, button } of cards) {
     button.disabled = !state.active || !connected;
     button.setAttribute('aria-current', String(!state.placeholder && position >= cue.start && position < cue.start + cue.duration));
     button.classList.toggle('past', position >= cue.start + cue.duration);
   }
-  const next = slides.find(cue => cue.start > position + 0.0001);
+  const next = slides.find(cue => cue.lane === 'picture' && cue.start > position + 0.0001);
   if ((next?.id || '') !== nextId) {
     nextId = next?.id || '';
     $('up-next').replaceChildren(...(next ? [cueCard(next)] : []));
   }
   $('up-next').querySelectorAll('button').forEach(button => { button.disabled = !state.active || !connected; });
-  $('up-next-status').textContent = !state.active ? 'Start a broadcast to navigate its slides.' : next ? 'Next slide at ' + next.start.toFixed(1) + 's' : 'No more slides.';
+  $('up-next-status').textContent = !state.active ? 'Start a broadcast to navigate its slides.' : next ? 'Next picture at ' + next.start.toFixed(1) + 's. Selecting it jumps live.' : 'No more slides.';
   $('show-placeholder').disabled = !state.active || !state.placeholderAsset || state.placeholder || !connected;
   if ($('save-placeholder')) $('save-placeholder').disabled = !connected || state.placeholder;
   const current = slides.findLast(cue => cue.lane === 'picture' && cue.start <= position && cue.start + cue.duration > position);
-  $('operator-note').textContent = state.show.cues.filter(cue => cue.note && cue.start <= position &&
-    cue.start + cue.duration > position).map(cue => cue.name + ': ' + cue.note).join('\n');
+  $('operator-note').textContent = state.active && !state.placeholder ? state.show.cues.filter(cue => cue.note && cue.start <= position &&
+    cue.start + cue.duration > position).map(cue => cue.name + ': ' + cue.note).join('\n') : '';
   $('next-operator-note').textContent = next ? next.note || 'No presenter notes for the next cue.' : 'No upcoming cue.';
-  $('cue-countdown').textContent = current ? `${current.name}: ${(current.start + current.duration - position).toFixed(1)}s remaining · ${
-    state.placeholder ? 'Placeholder / waiting' : state.show.music && !visualOverride ? 'Musical control' : current.advance === 'manual' ? 'Hold at end / manual Next' : 'Automatic transition'}` : 'No current picture cue.';
+  $('current-cue-name').textContent = !state.active ? 'No broadcast running' : state.placeholder ? 'Placeholder: ' + (state.placeholderAsset?.name || 'waiting')
+    : current ? current.name : 'Between picture cues (last frame may remain)';
+  let progression;
+  if (!connected) progression = 'CONTROLLER DISCONNECTED';
+  else if (!state.active) progression = 'OFF AIR';
+  else if (state.placeholder) progression = 'PLACEHOLDER / PAUSED';
+  else if (musicSession && !visualOverride && (musicTimedOut || musicSuppressed)) progression = 'MUSIC DISCONNECTED OR PAUSED';
+  else if (musicSession && !visualOverride && !musicTransport) progression = 'CONNECTING MUSIC';
+  else if (musicSession && !visualOverride && musicTransport.suspended) progression = 'MUSIC PAUSED';
+  else if (musicSession && !visualOverride && musicTransport.playing && musicTransport.phase === 'pause') progression = 'MUSIC WAITING FOR PEDAL · VISUALS ' + (playing ? 'RUNNING' : 'HELD');
+  else if (musicSession && !visualOverride && musicTransport.playing) progression = 'FOLLOWING MUSIC' + (playing ? '' : ' · VISUALS HELD');
+  else if (musicSession && !visualOverride) progression = 'MUSIC READY / PAUSED';
+  else if (current?.advance === 'manual' && !playing && current.start + current.duration - position <= 0.01) progression = 'WAITING FOR NEXT';
+  else if (!playing) progression = 'PAUSED';
+  else if (current?.advance === 'manual') progression = 'HOLD AT END / WAIT FOR NEXT';
+  else progression = 'AUTO-ADVANCING';
+  if (state.active && connected && visualOverride && !state.placeholder) progression += ' · MUSIC PAUSED (VISUAL ONLY)';
+  if ($('progression-status').textContent !== progression) $('progression-status').textContent = progression;
+  const warnings = [];
+  if (state.black) warnings.push('BLACKOUT: audience picture is black; the show clock may continue.');
+  if (state.output?.pattern && state.output.pattern !== 'off') warnings.push('TEST PATTERN is replacing the audience picture.');
+  if (state.muted) warnings.push('ALL MEDIA MUTED.');
+  $('output-warning').hidden = !warnings.length;
+  $('output-warning').textContent = warnings.join(' ');
+  $('cue-countdown').textContent = state.active && !state.placeholder && current
+    ? `${Math.max(0, current.start + current.duration - position).toFixed(1)}s remaining in ${current.name}.` : '';
+  $('next-action-help').textContent = musicSession
+    ? 'Next advances the linked musical transport; the resulting picture depends on its musical mappings and holds.'
+    : 'Next advances to the next picture using its saved entrance transition.';
   $('blackout').setAttribute('aria-pressed', String(state.black));
   $('mute-all').setAttribute('aria-pressed', String(state.muted));
   $('blackout').textContent = state.black ? 'Clear blackout' : 'Blackout';
@@ -145,11 +176,13 @@ function accept(value) {
     : 'On air: latest saved presentation. Saving edits will not interrupt this broadcast.';
   const session = value.active ? value.show.music?.session || null : null;
   $('cut-next-music').hidden = !session;
+  $('cut-music-option').hidden = !session;
   if (musicSession !== session) {
     clearPendingCut();
     musicSession = session;
     musicKey = null;
     musicPlaying = false;
+    musicTransport = null;
     musicSuppressed = false;
     visualOverride = false;
     musicLastSeen = performance.now();
@@ -192,7 +225,7 @@ function command(action, extra = {}) {
 function visualCommand(action, extra = {}) {
   if (!state?.active || !connected) { message('Start a connected broadcast before using visual controls.', true); return; }
   clearPendingCut();
-  if (musicSession && ['play', 'pause', 'next', 'previous', 'jump', 'placeholder'].includes(action)) {
+  if (musicSession && ['play', 'pause', 'next', 'previous', 'jump', 'seek', 'placeholder'].includes(action)) {
     visualOverride = true;
     musicSuppressed = true;
     sendMusic('pause');
@@ -254,9 +287,24 @@ document.querySelectorAll('[data-action]').forEach(button => {
 });
 $('seek-form').onsubmit = event => {
   event.preventDefault();
-  if (musicSession) { message('Seek using the linked musical rehearsal points or mapped slide thumbnails so music and visuals stay together.', true); return; }
-  command('seek', { position: Number($('seek-time').value) });
+  if (!$('seek-time').reportValidity()) return;
+  const position = Number($('seek-time').value);
+  if (position > duration(state?.show.cues || [])) {
+    message('Choose a position within the current presentation.', true);
+    return;
+  }
+  scrubEdited = false;
+  visualCommand('seek', { position });
 };
+$('live-scrub').oninput = event => {
+  scrubEdited = true;
+  $('seek-time').value = event.target.value;
+};
+$('seek-time').oninput = event => {
+  scrubEdited = true;
+  if (event.target.value !== '') $('live-scrub').value = event.target.value;
+};
+$('reset-live-scrub').onclick = () => { scrubEdited = false; };
 $('load-saved-changes').onclick = () => document.querySelector('[data-action="start"]').click();
 $('monitor-sound').onchange = event => { player.muted = !event.target.checked; };
 if ($('save-placeholder')) $('save-placeholder').onclick = () => command('setPlaceholder', {
@@ -299,11 +347,20 @@ async function init() {
           $('music-connection').textContent = 'Musical transport disconnected. Visuals paused. Reconnect and use Play / resume.';
         }
         const now = limitPosition(state.show.cues, state.position, (performance.now() - received) / 1000, state.playing && connected, state.musicBoundary);
+        const end = duration(state.show.cues);
+        $('live-scrub').max = end;
+        $('seek-time').max = end;
+        $('live-scrub').disabled = !state.active || !connected || !end;
+        $('seek-form').querySelector('button[type="submit"]').disabled = !state.active || !connected || !end;
+        if (!scrubEdited) {
+          $('live-scrub').value = now.position;
+          if (document.activeElement !== $('seek-time')) $('seek-time').value = now.position.toFixed(1);
+        }
         player.muted = !$('monitor-sound').checked || state.muted || state.output?.pattern && state.output.pattern !== 'off';
         player.render(state.show, now.position, now.playing, state.black,
           state.placeholder ? state.placeholderAsset : null, state.musicFrozen, state.cutCue);
         applyOutput($('preview'), state.output, state.black);
-        navigation(now.position);
+        navigation(now.position, now.playing);
         if (performance.now() - screensRendered > 1000) {
           renderScreens();
           screensRendered = performance.now();
