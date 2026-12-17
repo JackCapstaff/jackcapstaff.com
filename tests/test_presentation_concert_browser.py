@@ -353,6 +353,84 @@ class ConcertToolsBrowserTests(unittest.TestCase):
         self.assertEqual(self.errors, [])
         audience.close()
 
+    def test_youtube_black_transition_and_music_exclusion(self):
+        youtube = self.fixture.asset("youtube", duration=20)
+        show = self.fixture.save(self.show, [
+            self.fixture.cue("first", kind="youtube", assetId=youtube["id"], duration=10,
+                             fade=0, youtubeBlackHold=2, youtubeBlackFade=1),
+            self.fixture.cue("second", kind="youtube", assetId=youtube["id"], start=10, duration=10,
+                             fade=0, youtubeBlackHold=3, youtubeBlackFade=1),
+        ]).json
+        self.assertEqual(show["cues"][0]["youtubeBlackHold"], 2)
+        self.page.goto("https://studio.test" + show["editUrl"])
+        self.page.wait_for_function("document.querySelectorAll('#editor-slides .cue-card').length === 2")
+        self.page.locator("#editor-slides .cue-card").first.dblclick()
+        self.assertEqual(self.page.locator('[name="youtubeHold"]').input_value(), "2")
+        self.page.fill('[name="youtubeHold"]', "2.5")
+        self.page.click("#video-settings-form button[type=submit]")
+        self.page.click("#save-show")
+        self.page.wait_for_function("document.querySelector('#status').textContent.includes('Presentation saved')")
+        saved = self.fixture.client.get(f"/presentations/api/shows/{show['id']}").json
+        self.assertEqual(saved["cues"][0]["youtubeBlackHold"], 2.5)
+        result = self.page.evaluate("""async () => {
+          const {PresentationPlayer} = await import('/assets/js/presentations/player.js');
+          const host = document.createElement('div'); document.body.append(host);
+          const player = new PresentationPlayer(host, document.createElement('p'), document.createElement('button'));
+          player.create = cue => {
+            const node = document.createElement('div'); node.dataset.cue = cue.id; host.append(node);
+            const yt = {time:0, state:2, volume:0, getDuration:()=>20, getCurrentTime(){return this.time},
+              getPlayerState(){return this.state}, seekTo(time){this.time=time}, pauseVideo(){this.state=2},
+              playVideo(){this.state=1}, mute(){this.volume=0}, unMute(){},
+              setVolume(value){this.volume=value}, destroy(){}};
+            const layer = {node,cue,yt,ready:true,lastSeek:-10000,lastPlay:-10000};
+            player.layers.set(cue.id,layer); return layer;
+          };
+          const cue = {id:'one',name:'One',kind:'youtube',lane:'picture',start:0,duration:10,
+            offset:0,transition:'cut',fade:0,fadeOut:0,volume:1,advance:'auto',asset:{url:'abcdefghijk'}};
+          const second = {...cue,id:'two',start:10,youtubeBlackHold:3,youtubeBlackFade:1};
+          const caption = {...cue,id:'caption',kind:'text',lane:'text',start:0,duration:20,volume:0};
+          const show = {cues:[cue,second,caption],youtubeTransitions:true};
+          const snapshot = id => {const layer=player.layers.get(id); return layer && {opacity:Number(layer.node.style.opacity),volume:layer.yt.volume};};
+          player.render(show,9.5,true); const outgoing=snapshot('one');
+          player.render(show,10.5,true); const opening=snapshot('two'), captionBlack=snapshot('caption');
+          player.render(show,13.5,true); const fade=snapshot('two'), captionFade=snapshot('caption');
+          player.render(show,10.5,true,false,null,false,'two'); const cut=snapshot('two');
+          player.render({...show,youtubeTransitions:false},10.5,true); const linked=snapshot('two');
+          player.clear();
+          const manual={...show,cues:[{...cue,advance:'manual'},second]};
+          player.render(manual,9.999,false); const held=snapshot('one');
+          player.render(manual,10.5,true); const manualPrevious=snapshot('one'), manualNext=snapshot('two');
+          player.clear(); host.remove();
+          return {outgoing,opening,fade,captionBlack,captionFade,cut,linked,held,manualPrevious,manualNext};
+        }""")
+        self.assertEqual(result["outgoing"]["opacity"], 0.5)
+        self.assertEqual(result["opening"], {"opacity": 0, "volume": 0})
+        self.assertEqual(result["fade"], {"opacity": 0.5, "volume": 50})
+        self.assertEqual(result["captionBlack"]["opacity"], 0)
+        self.assertEqual(result["captionFade"]["opacity"], 0.5)
+        self.assertEqual(result["cut"]["opacity"], 1)
+        self.assertEqual(result["linked"]["opacity"], 1)
+        self.assertEqual(result["held"]["opacity"], 1)
+        self.assertEqual(result["manualPrevious"]["opacity"], 0.5)
+        self.assertEqual(result["manualNext"]["opacity"], 0)
+        path = f"/presentations/api/shows/{show['id']}/live"
+        started = self.fixture.client.put(path, json={"version": 0, "action": "start"}).json
+        self.assertTrue(self.fixture.guest.get(show["url"] + "state").json["show"]["youtubeTransitions"])
+        self.fixture.client.put(path, json={"version": started["version"], "action": "stop"})
+        self.fixture.client.post("/live/api/tracks", json={"title": "Linked", "sections": [
+            {"name": "Music", "bars": 8, "num": 4, "bpm": 120}]})
+        track = self.fixture.client.get("/presentations/api/music-tracks").json["tracks"][0]
+        music = {"trackId": track["id"], "signature": track["signature"], "events": [
+            {"id": "entry", "section": 0, "bar": 1, "beat": 1, "cueId": "first", "mode": "run"}], "holds": {}}
+        linked_show = self.fixture.save(saved, saved["cues"], music=music).json
+        version = self.fixture.client.get(path).json["version"]
+        response = self.fixture.client.put(path, json={"version": version, "action": "start"})
+        self.assertEqual(response.status_code, 200)
+        public = self.fixture.guest.get(linked_show["url"] + "state").json["show"]
+        self.assertFalse(public["youtubeTransitions"])
+        self.assertNotIn("music", public)
+        self.assertEqual(self.errors, [])
+
     def test_presenter_current_next_and_live_status(self):
         image = self.fixture.asset()
         show = self.fixture.save(self.show, [
@@ -458,6 +536,88 @@ class ConcertToolsBrowserTests(unittest.TestCase):
         self.page.wait_for_function("document.querySelector('#operator-note').textContent === '' && document.querySelector('#clock').textContent.startsWith('30.')")
         self.assertEqual(self.fixture.guest.get(updated["url"] + "state").json["cutCue"], "Finale")
         self.assertEqual(self.errors, [])
+
+    def test_bulk_local_video_registration_reports_each_result(self):
+        self.page.goto("https://studio.test" + self.show["editUrl"])
+        self.page.wait_for_function("document.querySelector('#status').textContent.includes('Drag media')")
+        video = self.video_file()
+        self.page.set_input_files("#local-video-file", [
+            {**video, "name": "Scene 1.webm"},
+            {"name": "Broken.webm", "mimeType": "video/webm", "buffer": b""},
+            {**video, "name": "Scene 2.webm"},
+        ])
+        self.page.wait_for_function("document.querySelector('#status').textContent.includes('2 local-only video references saved')")
+        self.assertIn("1 failed", self.page.locator("#status").text_content())
+        results = self.page.locator("#local-video-import-results").text_content()
+        self.assertIn("Saved: Scene 1.webm", results)
+        self.assertIn("Not saved: Broken.webm", results)
+        self.assertIn("Saved: Scene 2.webm", results)
+        names = [item["name"] for item in self.fixture.client.get("/presentations/api/assets").json["assets"] if item["localOnly"]]
+        self.assertEqual(sorted(names), ["Scene 1.webm", "Scene 2.webm"])
+        self.assertEqual(self.errors, [])
+
+    def test_bulk_local_matching_is_conservative_and_per_audience_tab(self):
+        video = self.video_file()
+        def local_asset(name):
+            response = self.fixture.client.post("/presentations/api/assets/local-video",
+                                                json={"name": name, "duration": 4})
+            self.assertEqual(response.status_code, 201)
+            return response.json
+
+        first = local_asset("Scene 1.webm")
+        short = local_asset("Short.webm")
+        duplicate1 = local_asset("Duplicate.webm")
+        duplicate2 = local_asset("duplicate.mp4")
+        youtube = self.fixture.asset(kind="youtube")
+        cues = [
+            self.fixture.cue("first", kind="video", assetId=first["id"], duration=1.5),
+            self.fixture.cue("short", kind="video", assetId=short["id"], start=1.5, duration=3),
+            self.fixture.cue("duplicate1", kind="video", assetId=duplicate1["id"], start=4.5, duration=1),
+            self.fixture.cue("duplicate2", kind="video", assetId=duplicate2["id"], start=5.5, duration=1),
+            self.fixture.cue("youtube", kind="youtube", assetId=youtube["id"], start=6.5, duration=1),
+        ]
+        saved = self.fixture.save(self.show, cues).json
+        self.page.goto("https://studio.test" + saved["url"])
+        self.page.click("#open-local-media")
+        self.page.set_input_files("#local-media-bulk", video)
+        self.assertIn("Load the saved", self.page.locator("#local-media-status").text_content())
+        self.page.click("#load-local-media")
+        self.page.wait_for_selector("#local-media-files input")
+        self.page.set_input_files("#local-media-bulk", [
+            {**video, "name": "scene 1.WEBM"},
+            {**video, "name": "Short.webm"},
+            {**video, "name": "Duplicate.webm"},
+            {**video, "name": "Test youtube.webm"},
+            {**video, "name": "Unknown.webm"},
+        ])
+        self.page.wait_for_function("document.querySelector('#local-media-status').textContent.includes('2 local video(s) selected')")
+        results = self.page.locator("#local-media-bulk-results").text_content()
+        self.assertIn("scene 1.WEBM: Selected", results)
+        self.assertIn("Short.webm: The local file is too short", results)
+        self.assertIn("Duplicate.webm: Ambiguous", results)
+        self.assertIn("Test youtube.webm: Selected", results)
+        self.assertIn("Unknown.webm: No matching", results)
+        self.assertIn("No local file selected for Short.webm", results)
+        self.page.set_input_files("#local-media-bulk", {**video, "name": "Scene 1.webm"})
+        self.page.wait_for_function("document.querySelector('#local-media-status').textContent.includes('1 file(s) not selected')")
+        self.assertIn("Already selected; existing choice kept", self.page.locator("#local-media-bulk-results").text_content())
+        self.page.set_input_files("#local-media-bulk", [
+            {**video, "name": "Scene 1.webm"}, {**video, "name": "SCENE 1.mp4"}])
+        self.page.wait_for_function("document.querySelector('#local-media-status').textContent.includes('2 file(s) not selected')")
+        self.assertIn("Ambiguous", self.page.locator("#local-media-bulk-results").text_content())
+        self.assertIn("Selected: scene 1.WEBM", self.page.locator("#local-media-files").text_content())
+        other = self.context.new_page()
+        other.goto("https://studio.test" + saved["url"])
+        other.click("#open-local-media")
+        other.click("#load-local-media")
+        other.wait_for_selector("#local-media-files input")
+        self.assertNotIn("Selected: scene 1.WEBM", other.locator("#local-media-files").text_content())
+        self.assertIn("No local file selected", other.locator("#local-media-files").text_content())
+        self.fixture.client.put(f"/presentations/api/shows/{saved['id']}/live", json={"version": 0, "action": "start"})
+        self.page.wait_for_function("document.querySelector('#preview video')?.readyState >= 2")
+        self.assertTrue(self.page.locator("#preview video").get_attribute("src").startswith("blob:"))
+        self.assertEqual(self.errors, [])
+        other.close()
 
     def test_local_video_registration_audience_selection_and_no_media_stream(self):
         self.page.goto("https://studio.test" + self.show["editUrl"])

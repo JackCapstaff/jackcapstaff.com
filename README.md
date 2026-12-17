@@ -48,6 +48,19 @@ own titles, branding and recommendations; the embed cannot guarantee that
 these overlays are hidden. Related videos are limited to the same channel.
 For uninterrupted endings, consider a permitted local video copy.
 
+For presentations without linked music, YouTube cues (including existing ones)
+default to playing muted behind black for three seconds, followed by a
+one-second picture-and-audio fade-in. Adjust **YouTube opening black hold** and
+**YouTube fade in from black** in cue properties or video settings; set both to
+zero to disable the opening effect. Short cues automatically shorten the
+opening to leave visible playback. Automatic transitions to another YouTube
+cue fade the outgoing video to black; a manually held YouTube picture fades
+down after Next as the new YouTube video starts under black. This can hide
+important opening picture and sound, and cannot guarantee YouTube overlays are
+gone. Immediate cuts bypass the effect. The next player is preloaded but does
+not start before its cue. The entire effect is disabled in presentations and
+collections containing linked music, preserving musical timing.
+
 Use the editor's preview scrubber to inspect the timeline without changing the
 audience. The controller's scrubber stages a position until **Seek audience
 visuals** is pressed; it then affects the live audience. With linked music,
@@ -111,20 +124,28 @@ remove the website connection needed for remote live control.
 
 1. If the media already exists as a video/YouTube cue, keep that cue and its
    source-time mappings. Otherwise, in the set editor's library choose
-   **Register local-only video (no upload)**. It reads browser-playable metadata
-   and stores only the file name and duration, not its contents or filesystem
-   path. Add the reference to the picture lane, set its in point/duration, map
+   **Register local-only videos (select one or more; no upload)**. Select multiple
+   files to register them in one operation. It reads browser-playable metadata
+   and stores only the file names and durations, not their contents or filesystem
+   paths. The results list reports each success or failure; retry only failed
+   files to avoid duplicate references. Add each reference to the picture lane, set its in point/duration, map
    musical events and save. Local references have no Cloudinary 100 MB /
    three-minute upload limits; the 24-hour timeline limit still applies.
 2. Copy the file to the actual audience/output computer before the concert.
    For OneDrive use **Always keep on this device** and wait for download; an
    online-only placeholder still requires internet.
 3. Open the audience link there and choose **Local video setup (L)**, then
-   **Load saved / on-air video list**. Select the corresponding local file for
-   each source. Existing videos and YouTube cues can use an optional local
+   **Load saved / on-air video list**. Choose multiple files using **Match
+   multiple downloaded videos by name**, or select each source individually.
+   Bulk matching compares the full name without an MP4/WebM/MOV extension,
+   ignoring case and surrounding whitespace. It skips ambiguous names and
+   preserves existing selections; inspect the results and select unmatched
+   sources individually. Existing videos and YouTube cues can use an optional local
    replacement; local-only references require one on every output computer.
    The file must contain all the cue excerpts. Duration checks cannot prove it
    is the same edit: verify content and source zero manually before performing.
+   Other viewers need their own local copies for local-only references; an
+   unselected YouTube or uploaded-video replacement falls back to its online source.
 4. Hide setup before performance (press **L** to reopen). The chosen files stay
    available only in that tab and are never uploaded. Reloading requires file
    selection again. Selecting a file here does not change the conductor's
@@ -297,7 +318,7 @@ in/stop points, fade-in and fade-out. An unknown source length needs checking.
 Crossfade from a previous picture requires the cues to be adjacent or overlap.
 Cancel closes the dialog and keeps the new cue with its defaults. Applying the
 dialog also applies any other pending cue-property edits; save the presentation
-to keep them. Existing cues are not changed.
+to keep them. Existing YouTube cues use the black-opening defaults above.
 
 Enter private presenter notes in cue properties, choose **Apply cue changes**,
 then **Save presentation**. Current and next notes appear in the controller,

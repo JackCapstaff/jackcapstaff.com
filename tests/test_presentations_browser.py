@@ -1200,6 +1200,8 @@ class PresentationBrowserTests(unittest.TestCase):
                 page.click("#cancel-video-settings")
                 page.fill('[name="duration"]', "2")
                 page.select_option('[name="transition"]', "crossfade")
+                page.fill('[name="youtubeBlackHold"]', "0")
+                page.fill('[name="youtubeBlackFade"]', "0")
                 self.assertTrue(page.locator("#cue-muted").is_checked())
                 page.locator('[name="volume"]').evaluate("""element => {
                     element.value = '0.37'; element.dispatchEvent(new Event('input', {bubbles:true}));

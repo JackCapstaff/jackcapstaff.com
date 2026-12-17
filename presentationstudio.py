@@ -153,6 +153,9 @@ def clean_cues(raw):
                "offset": number(item.get("offset", 0), "Media in point", 0, 86400),
                "volume": number(item.get("volume", 1 if lane == "audio" else 0), "Volume", 0, 1),
                "muted": item.get("muted", False)}
+        if kind == "youtube":
+            cue["youtubeBlackHold"] = number(item.get("youtubeBlackHold", 3), "YouTube black hold", 0, 30)
+            cue["youtubeBlackFade"] = number(item.get("youtubeBlackFade", 1), "YouTube black fade", 0, 30)
         note = item.get("note", "")
         if not isinstance(note, str) or len(note) > 2000 or type(item.get("marker", False)) is not bool:
             abort(400, description="Operator notes must be text up to 2000 characters; rehearsal marker must be true or false.")
@@ -344,7 +347,8 @@ def snapshot(show):
                               "binding": binding, "track": track.to_dict() if track else None})
         return round(start + end, 3)
     expand(show, 0, "", ())
-    result = {"title": show.title, "cues": expanded, "sections": sections, "revisions": revisions}
+    result = {"title": show.title, "cues": expanded, "sections": sections, "revisions": revisions,
+              "youtubeTransitions": not any(part.get("binding") for part in musical_parts)}
     if any(part.get("binding") for part in musical_parts):
         events, holds, score = [], {}, []
         cues_by_id = {cue["id"]: cue for cue in expanded}
@@ -1029,6 +1033,8 @@ def watch(token):
 def watch_state(token):
     show = current_app.StudioPresentation.query.filter_by(token=token).first_or_404()
     state = playback(show.live, time.time())
+    state["show"] = {**state["show"], "youtubeTransitions": state["show"].get("youtubeTransitions",
+                       not bool(state["show"].get("music")))}
     state["show"] = {key: value for key, value in state["show"].items() if key != "music"}
     state["show"]["cues"] = [{key: value for key, value in cue.items() if key not in ("note", "marker")}
                              for cue in state["show"]["cues"]]

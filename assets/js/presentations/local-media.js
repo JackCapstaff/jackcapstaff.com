@@ -1,5 +1,9 @@
 import { element } from './common.js';
 
+function matchName(name) {
+  return name.replace(/\.(mp4|webm|mov)$/i, '').trim().toLowerCase();
+}
+
 export async function readLocalVideo(file) {
   if (!file?.size) throw new Error('Choose a downloaded, non-empty local video file.');
   const url = URL.createObjectURL(file), video = document.createElement('video');
@@ -38,6 +42,7 @@ export class LocalMedia {
     this.entries = new Map();
     this.selected = new Map();
     this.pending = new Set();
+    this.bulkBusy = false;
     this.version = 0;
   }
   setCues(cues) {
@@ -78,11 +83,11 @@ export class LocalMedia {
       const input = document.createElement('input');
       input.type = 'file';
       input.accept = '.mp4,.webm,.mov,video/*';
-      input.disabled = this.pending.has(key);
+      input.disabled = this.bulkBusy || this.pending.has(key);
       input.onchange = () => this.choose(key, input.files[0]);
       label.append(input);
       const clear = element('button', entry.asset.localOnly ? 'Forget selected file' : 'Use online source');
-      clear.disabled = !chosen || this.pending.has(key);
+      clear.disabled = !chosen || this.bulkBusy || this.pending.has(key);
       clear.onclick = () => {
         URL.revokeObjectURL(chosen.url);
         this.selected.delete(key);
@@ -96,12 +101,13 @@ export class LocalMedia {
     }
     if (!this.entries.size) this.host.append(element('p', 'No video sources in this presentation. Start a broadcast or load its saved video list.'));
   }
-  async choose(key, file) {
-    if (!file || this.pending.has(key)) return;
+  async choose(key, file, bulk = false) {
+    if (!file || this.pending.has(key) || (this.bulkBusy && !bulk)) return 'Selection is already in progress.';
     const entry = this.entries.get(key);
+    if (!entry) return 'This video is no longer in the show.';
     this.pending.add(key);
     this.render();
-    this.notify('Checking local video metadata. Nothing is being uploaded...');
+    if (!bulk) this.notify('Checking local video metadata. Nothing is being uploaded...');
     let media;
     try {
       media = await readLocalVideo(file);
@@ -116,11 +122,59 @@ export class LocalMedia {
       media = null;
       this.version += 1;
       this.changed();
-      this.notify('Local video selected for this output computer only. Verify it is the same edit and source zero; matching duration cannot verify the content.');
+      if (!bulk) this.notify('Local video selected for this output computer only. Verify it is the same edit and source zero; matching duration cannot verify the content.');
+      return null;
     } catch (error) {
       if (media) URL.revokeObjectURL(media.url);
-      this.notify('Local video not changed: ' + error.message, true);
+      if (!bulk) this.notify('Local video not changed: ' + error.message, true);
+      return error.message;
     } finally { this.pending.delete(key); this.render(); }
+  }
+  async chooseMany(files, results) {
+    if (this.bulkBusy) return;
+    results.replaceChildren();
+    if (!this.entries.size) {
+      this.notify('Load the saved / on-air video list before selecting files.', true);
+      return;
+    }
+    this.bulkBusy = true;
+    this.render();
+    const names = new Map(), sources = new Map();
+    for (const file of files) {
+      const name = matchName(file.name);
+      names.set(name, [...(names.get(name) || []), file]);
+    }
+    for (const [key, entry] of this.entries) {
+      const name = matchName(entry.asset.name);
+      sources.set(name, [...(sources.get(name) || []), { key, entry }]);
+    }
+    let matched = 0, skipped = 0;
+    try {
+      for (const file of files) {
+        const name = matchName(file.name), candidates = sources.get(name) || [];
+        let detail;
+        if (names.get(name).length !== 1 || candidates.length > 1) detail = 'Ambiguous name; select manually.';
+        else if (!candidates.length) detail = 'No matching video source; select manually if needed.';
+        else if (this.selected.has(candidates[0].key)) detail = 'Already selected; existing choice kept.';
+        else {
+          this.notify(`Checking ${file.name} locally. Nothing is being uploaded...`);
+          const error = await this.choose(candidates[0].key, file, true);
+          if (error) detail = error;
+          else {
+            matched += 1;
+            detail = `Selected for ${candidates[0].entry.asset.name}. Verify the edit and start.`;
+          }
+        }
+        if (!detail.startsWith('Selected for ')) skipped += 1;
+        results.append(element('li', `${file.name}: ${detail}`));
+      }
+      const missing = [...this.entries].filter(([key]) => !this.selected.has(key));
+      for (const [, entry] of missing) results.append(element('li', `No local file selected for ${entry.asset.name}; select it manually.`));
+      this.notify(`${matched} local video(s) selected; ${skipped} file(s) not selected; ${missing.length} source(s) without a local file. Verify each edit and source start.`, !!(skipped || missing.length));
+    } finally {
+      this.bulkBusy = false;
+      this.render();
+    }
   }
   resolve(show) {
     return { ...show, cues: show.cues.map(cue => {

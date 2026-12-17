@@ -33,6 +33,13 @@ const local = new LocalMedia($('local-media-files'), $('local-media-status'), ()
   if (state) resolvedShow = local.resolve(state.show);
 });
 local.render();
+$('local-media-bulk').onchange = async event => {
+  const input = event.target, files = [...input.files];
+  if (!files.length) return;
+  input.disabled = true;
+  try { await local.chooseMany(files, $('local-media-bulk-results')); }
+  finally { input.value = ''; input.disabled = false; }
+};
 function toggleSetup(open) {
   $('local-media-panel').hidden = !open;
   $('open-local-media').hidden = !open;

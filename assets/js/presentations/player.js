@@ -225,31 +225,59 @@ export class PresentationPlayer {
       ]));
     }
     const wanted = new Map();
+    let pictureVisibility = 1;
     for (const [lane, cues] of this.lanes) {
       const index = cues.findLastIndex(cue => position >= cue.start && position < cue.start + cue.duration);
       const active = cues[index];
       if (active) {
         const elapsed = position - active.start;
         const previous = cues[index - 1];
+        const next = cues[index + 1];
+        const youtubeOpening = lane === 'picture' && active.kind === 'youtube' &&
+          show.youtubeTransitions !== false && !show.music && active.id !== cutCue && !frozen;
+        const hold = Math.min(active.youtubeBlackHold ?? 3, active.duration * 0.6);
+        const openingFade = Math.min(active.youtubeBlackFade ?? 1, Math.max(0, active.duration - hold));
+        const openingEnabled = youtubeOpening && (hold > 0 || openingFade > 0);
+        const opening = !openingEnabled ? 1 : elapsed < hold ? 0
+          : openingFade ? Math.min(1, (elapsed - hold) / openingFade) : 1;
         const overlap = previous ? previous.start + previous.duration - active.start : 0;
-        const blending = !frozen && active.id !== cutCue && overlap > 0.0001 && elapsed < overlap;
+        const blending = !openingEnabled && !frozen && active.id !== cutCue && overlap > 0.0001 && elapsed < overlap;
         const fade = frozen || active.id === cutCue ? 1 : overlap > 0.0001 ? Math.min(1, elapsed / overlap)
           : active.transition !== 'cut' && active.fade > 0 ? Math.min(1, elapsed / active.fade) : 1;
-        const out = active.fadeOut > 0 ? Math.min(1, (active.duration - elapsed) / active.fadeOut) : 1;
+        let out = active.fadeOut > 0 ? Math.min(1, (active.duration - elapsed) / active.fadeOut) : 1;
+        if (lane === 'picture' && active.kind === 'youtube' && active.advance === 'auto' &&
+            next?.kind === 'youtube' && show.youtubeTransitions !== false && !show.music &&
+            active.id !== cutCue && !frozen) {
+          const outgoing = Math.max(0, Math.min(1, Math.min(next.start, active.start + active.duration) - position));
+          out = Math.min(out, outgoing);
+          pictureVisibility = outgoing;
+        }
         if (blending) {
           wanted.set(previous.id, { cue: previous, time: previous.offset + position - previous.start,
             playing, opacity: lane === 'picture' ? 1 : 1 - fade,
             volume: previous.volume * (1 - fade), z: lane === 'text' ? 3 : 1 });
-        } else if (active.transition === 'crossfade' && fade < 1 && previous
+        } else if (!openingEnabled && active.transition === 'crossfade' && fade < 1 && previous
           && Math.abs(previous.start + previous.duration - active.start) < 0.002 && lane !== 'audio') {
           wanted.set(previous.id, { cue: previous, time: previous.offset + previous.duration - 0.03,
             playing: false, opacity: lane === 'text' ? (1 - fade) * out : out, volume: 0, z: lane === 'text' ? 3 : 1 });
         }
+        if (openingEnabled && previous?.kind === 'youtube' && previous.advance === 'manual' &&
+            overlap <= 0.0001 && elapsed < 1) {
+          wanted.set(previous.id, { cue: previous, time: previous.offset + previous.duration - 0.02,
+            playing: false, opacity: 1 - elapsed, volume: 0, z: 1 });
+        }
+        if (openingEnabled) pictureVisibility = Math.min(pictureVisibility, Math.max(opening,
+          previous?.kind === 'youtube' && previous.advance === 'manual' && overlap <= 0.0001 ? Math.max(0, 1 - elapsed) : 0));
         wanted.set(active.id, { cue: active, time: active.offset + elapsed, playing,
-          opacity: fade * out, volume: active.volume * fade * out, z: lane === 'text' ? 4 : 2 });
+          opacity: (openingEnabled ? opening : fade) * out,
+          volume: active.volume * (openingEnabled ? opening : fade) * out, z: lane === 'text' ? 4 : 2 });
       } else if (lane === 'picture') {
         const previous = cues.findLast(cue => cue.start + cue.duration <= position);
-        if (previous && ['video', 'youtube'].includes(previous.kind) && !previous.fadeOut) {
+        const next = cues.find(cue => cue.start > position);
+        const fadedToNext = previous?.kind === 'youtube' && previous.advance === 'auto' &&
+          next?.kind === 'youtube' && show.youtubeTransitions !== false && !show.music;
+        if (fadedToNext) pictureVisibility = 0;
+        if (previous && ['video', 'youtube'].includes(previous.kind) && !previous.fadeOut && !fadedToNext) {
           wanted.set(previous.id, { cue: previous, time: previous.offset + Math.max(0, previous.duration - 0.02),
             playing: false, opacity: 1, volume: 0, z: 1 });
         }
@@ -271,7 +299,7 @@ export class PresentationPlayer {
     }
     for (const state of wanted.values()) {
       const layer = this.layers.get(state.cue.id) || this.create(state.cue);
-      layer.node.style.opacity = String(black ? 0 : state.opacity);
+      layer.node.style.opacity = String(black ? 0 : state.opacity * (state.cue.lane === 'text' ? pictureVisibility : 1));
       layer.node.style.zIndex = String(state.z);
       const volume = this.muted || black || state.cue.muted ? 0 : state.volume;
       if (!layer.ready) continue;

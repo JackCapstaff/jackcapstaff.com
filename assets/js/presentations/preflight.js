@@ -15,6 +15,9 @@ function reviewTimeline(show) {
   const unknown = show.cues.filter(cue => cue.kind === 'youtube' && !cue.asset?.duration);
   if (unknown.length) notes.push(`${unknown.length} YouTube cue(s) have no saved source length; verify their stop points.`);
   if (show.cues.some(cue => cue.kind === 'youtube')) notes.push('YouTube needs an internet connection and can be interrupted by ads or buffering. Rehearse on the audience device.');
+  if (show.youtubeTransitions !== false && !show.music &&
+      show.cues.some(cue => cue.kind === 'youtube' && ((cue.youtubeBlackHold ?? 3) > 0 || (cue.youtubeBlackFade ?? 1) > 0)))
+    notes.push('YouTube openings play muted behind black before fading in; check that no important picture or sound is missed.');
   if (show.cues.some(cue => cue.asset?.localOnly)) notes.push('Select and test each local video on every audience device; this check cannot inspect those files.');
   if (show.music) {
     const events = show.music.events || [];

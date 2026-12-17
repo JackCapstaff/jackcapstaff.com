@@ -23,8 +23,13 @@
   <section id="local-media-panel" hidden>
     <h1>Local video on this output computer</h1>
     <p>Choose downloaded files from this computer or a synced OneDrive folder. Nothing is uploaded. File access lasts for this tab only; choose files again after reload. Use the exact same video edit/time zero as the source, including for YouTube replacements.</p>
-    <p>This avoids streaming video, not the live-control connection: the existing audience safety blackout still applies when the controller/server connection is lost. For no internet at all, use the independent offline show instead.</p>
+    <p>This avoids streaming video, not the live-control connection: the existing audience safety blackout still applies when the controller/server connection is lost. The independent offline show does not support local-only videos or local replacements.</p>
     <button id="load-local-media">Load saved / on-air video list</button>
+    <label>Match multiple downloaded videos by name
+      <input id="local-media-bulk" type="file" multiple accept=".mp4,.webm,.mov,video/*">
+    </label>
+    <p>Load the video list first, then select multiple files. Exact names are matched without the extension, ignoring case. Duplicate or unmatched names need individual selection below. Existing selections are kept. Verify every file is the same edit and source start; matching names and duration cannot prove this.</p>
+    <ul id="local-media-bulk-results" aria-live="polite"></ul>
     <div id="local-media-files"></div>
     <p id="local-media-status" role="status" aria-live="polite"></p>
     <button id="close-local-media">Hide setup for performance (press L to reopen)</button>

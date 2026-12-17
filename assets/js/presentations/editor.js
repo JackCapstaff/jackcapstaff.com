@@ -8,7 +8,7 @@ let show = null, assets = [], selected = null, dirty = false, formDirty = false,
 let preview = { position: 0, playing: false, at: performance.now() };
 const player = new PresentationPlayer($('preview'), $('player-status'), $('allow-playback'));
 const form = $('cue-form');
-const numeric = new Set(['start', 'duration', 'fade', 'fadeOut', 'offset', 'volume', 'fontSize']);
+const numeric = new Set(['start', 'duration', 'fade', 'fadeOut', 'offset', 'volume', 'fontSize', 'youtubeBlackHold', 'youtubeBlackFade']);
 const undo = [], redo = [];
 let lastEdit = null;
 let musicTracks = [], musicEditing = null;
@@ -72,7 +72,7 @@ function validate(cues) {
 }
 function compiled() {
   if (show?.programme) return concertPreview;
-  if (!compiledShow) compiledShow = { title: $('show-title').value, cues: (show?.cues || []).map(cue => ({
+  if (!compiledShow) compiledShow = { title: $('show-title').value, youtubeTransitions: !show?.music, cues: (show?.cues || []).map(cue => ({
     ...cue, ...(cue.assetId ? { asset: assets.find(asset => asset.id === cue.assetId) } : {}),
   })) };
   return compiledShow;
@@ -87,11 +87,13 @@ function select(id, redraw = true) {
   $('delete-selected-cue').disabled = !cue;
   if (cue) {
     for (const field of form.elements) {
-      if (field.name) field.value = cue[field.name] ?? ({ text: '', fontSize: 6, color: '#ffffff', position: 'bottom' }[field.name] ?? '');
+      if (field.name) field.value = cue[field.name] ?? ({ text: '', fontSize: 6, color: '#ffffff', position: 'bottom',
+        youtubeBlackHold: 3, youtubeBlackFade: 1 }[field.name] ?? '');
     }
     $('cue-advance').hidden = cue.lane !== 'picture';
     $('cue-text-fields').hidden = cue.kind !== 'text';
     $('cue-media-fields').hidden = !['video', 'youtube', 'audio'].includes(cue.kind);
+    $('youtube-black-fields').hidden = cue.kind !== 'youtube';
     const asset = assets.find(item => item.id === cue.assetId);
     $('cue-media-length').textContent = asset?.duration ? `Source length: ${asset.duration} seconds.` : 'Source length is unknown; check the end point before performing.';
     $('cue-media-end').value = Math.round((cue.offset + cue.duration) * 1000) / 1000;
@@ -821,20 +823,33 @@ $('media-folder').onchange = event => {
   if (files.length) prepareImport(() => folderFiles(files));
 };
 $('local-video-file').onchange = async event => {
-  const file = event.target.files[0];
-  if (!file || uploading) return;
+  const files = [...event.target.files];
+  if (!files.length || uploading) return;
   uploadControls(true);
-  let media;
+  const results = $('local-video-import-results');
+  results.replaceChildren();
+  let saved = 0, failed = 0;
   try {
-    message('Reading video metadata locally. No upload...');
-    media = await readLocalVideo(file);
-    const asset = await api('assets/local-video', 'POST', { name: file.name, duration: media.duration });
-    assets.unshift(asset);
+    for (const [index, file] of files.entries()) {
+      let media;
+      try {
+        message(`Reading local video ${index + 1} of ${files.length}: ${file.name}. No upload...`);
+        media = await readLocalVideo(file);
+        const asset = await api('assets/local-video', 'POST', { name: file.name, duration: media.duration });
+        assets.unshift(asset);
+        saved += 1;
+        results.append(element('li', `Saved: ${file.name}`));
+      } catch (error) {
+        failed += 1;
+        results.append(element('li', `Not saved: ${file.name} — ${error.message}`));
+      } finally {
+        if (media) URL.revokeObjectURL(media.url);
+      }
+    }
     renderAssets();
-    message('Local-only video reference saved. Add it to the timeline and save; choose the downloaded file on each audience computer.');
-  } catch (error) { message('Could not register local video: ' + error.message, true); }
+    message(`${saved === 1 ? 'Local-only video reference saved' : `${saved} local-only video references saved`}; ${failed} failed. Add them to the timeline and save; choose downloaded files on each audience computer.`, !!failed);
+  }
   finally {
-    if (media) URL.revokeObjectURL(media.url);
     $('local-video-file').value = '';
     uploadControls(false);
   }
@@ -1109,6 +1124,9 @@ function openVideoSettings() {
   fields.videoTransition.value = form.elements.transition.value;
   fields.fadeIn.value = form.elements.fade.value;
   fields.videoFadeOut.value = form.elements.fadeOut.value;
+  $('youtube-video-settings').hidden = cue.kind !== 'youtube';
+  fields.youtubeHold.value = form.elements.youtubeBlackHold.value;
+  fields.youtubeFade.value = form.elements.youtubeBlackFade.value;
   $('video-settings-name').textContent = cue.name;
   const asset = assets.find(item => item.id === cue.assetId);
   $('video-settings-length').textContent = asset?.duration
@@ -1136,6 +1154,10 @@ $('video-settings-form').onsubmit = event => {
   form.elements.transition.value = fields.videoTransition.value;
   form.elements.fade.value = fields.fadeIn.value;
   form.elements.fadeOut.value = fields.videoFadeOut.value;
+  if (cue.kind === 'youtube') {
+    form.elements.youtubeBlackHold.value = fields.youtubeHold.value;
+    form.elements.youtubeBlackFade.value = fields.youtubeFade.value;
+  }
   syncMediaEnd();
   formDirty = true;
   form.requestSubmit();

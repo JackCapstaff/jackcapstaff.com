@@ -105,10 +105,11 @@
         </div>
       </details>
       <p class="hint">Cloudinary uploads: up to 100 MB each, videos up to 3 minutes. Your plan may allow less. Files are publicly accessible by their media URL.</p>
-      <label>Register local-only video (no upload)
-        <input id="local-video-file" type="file" accept=".mp4,.webm,.mov">
+      <label>Register local-only videos (select one or more; no upload)
+        <input id="local-video-file" type="file" multiple accept=".mp4,.webm,.mov">
       </label>
-      <p class="hint">Saves only the file name and duration in your library, without the file itself. No Cloudinary size / three-minute upload limits; up to 24 hours. Every audience computer must choose its downloaded copy under Local video setup. OneDrive: choose "Always keep on this device" and wait for download. Use the same video edit/time zero on all devices.</p>
+      <p class="hint">Select multiple downloaded videos at once. Saves only each file name and duration in your library, without the files themselves; add them to the timeline and save. No Cloudinary size / three-minute upload limits; up to 24 hours. Every audience computer must choose its downloaded copies under Local video setup. OneDrive: choose "Always keep on this device" and wait for download. Use the same video edit/time zero on all devices.</p>
+      <ul id="local-video-import-results" aria-live="polite"></ul>
       <form id="youtube-form">
         <label>YouTube name <input id="youtube-name" maxlength="255" value="YouTube video" required></label>
         <label>YouTube link <input id="youtube-url" type="url" required placeholder="https://youtu.be/…"></label>
@@ -167,6 +168,11 @@
           <p id="cue-media-length" class="hint"></p>
           <p class="hint">In and stop points are times in the source media; duration is their difference. Timeline start is separate.</p>
           <p class="hint">Video holds its last frame through gaps until the next picture. A fade-out or blackout still clears it. YouTube pauses up to two seconds early to reduce end-screen overlays; its own overlays may still appear.</p>
+          <div id="youtube-black-fields" hidden>
+            <label>YouTube opening black hold (seconds) <input name="youtubeBlackHold" type="number" min="0" max="30" step="0.1"></label>
+            <label>YouTube fade in from black (seconds) <input name="youtubeBlackFade" type="number" min="0" max="30" step="0.1"></label>
+            <p class="hint">For shows without linked music: video plays muted behind black, then picture and sound fade in. This hides the opening. Linked music shows keep their existing transitions. Both values 0 disable this opening.</p>
+          </div>
           <label>Volume <input name="volume" type="range" min="0" max="1" step="0.01"><output id="cue-volume-value"></output></label>
           <label><span><input id="cue-muted" type="checkbox"> Mute this cue</span></label>
           <p class="hint">Applies to this use of the asset, in preview and on audience devices. Muting keeps your chosen volume. Apply cue changes, then save.</p>
@@ -220,6 +226,11 @@
       <label>Fade in <select name="videoTransition"><option value="fade">From black</option><option value="crossfade">From previous picture</option><option value="cut">No fade</option></select></label>
       <label>Fade-in length (seconds) <input name="fadeIn" type="number" min="0" step="0.001" required></label>
       <label>Fade to black at end (seconds; 0 holds final frame) <input name="videoFadeOut" type="number" min="0" step="0.001" required></label>
+      <div id="youtube-video-settings" hidden>
+        <label>YouTube opening black hold (seconds) <input name="youtubeHold" type="number" min="0" max="30" step="0.1"></label>
+        <label>YouTube fade in from black (seconds) <input name="youtubeFade" type="number" min="0" max="30" step="0.1"></label>
+        <p class="hint">Plays muted behind black. Opening picture and sound are lost; linked music presentations do not use this effect. Both values 0 disable it.</p>
+      </div>
       <p class="hint">A fade-out replaces the held final frame with black. Overlapping picture cues crossfade for the overlap. Applying also applies other edited cue properties; save the presentation afterwards. Cancel keeps the cue without applying these dialog changes.</p>
       <p id="video-settings-error" role="alert"></p>
       <div class="toolbar"><button type="submit">Apply settings</button><button type="button" id="cancel-video-settings">Cancel</button></div>
