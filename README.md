@@ -701,6 +701,10 @@ stale connections. The range is -10 to +10 seconds, default 0 on page load;
 it is not saved with the track. Network-delay estimation is already automatic,
 but YouTube buffering and individual screen delay cannot be measured reliably.
 A shared offset cannot guarantee frame-accurate sync across different devices.
+The audience player corrects playback when it drifts by more than about half a
+second, with a cooldown between drift corrections to avoid repeated seeking.
+YouTube may seek only approximately and can buffer, so rehearse the full video;
+for critical projection use the local presentation or a wired display.
 
 Keep the conductor page open with internet access. Cross-device timing is
 approximate (updates are polled about once a second); buffering, network delays,
@@ -720,6 +724,83 @@ Anyone can discover and view a daily URL while active. Public playback cannot
 control the conductor.
 The relay uses the shared application database, so it works across server workers;
 the new table is created by the application's existing `db.create_all()` startup.
+
+### Returning from a Windows kiosk to PowerPoint
+
+On the projector PC, `tools\presentation-kiosk-return.ps1` can launch the
+audience link in a dedicated Chrome kiosk window. When that window is focused,
+the presenter's Down Arrow closes that window after the key is released and
+tries to bring the PowerPoint slideshow back to the front. It does not stop
+the broadcast. It does not close other Chrome windows. A visible error is
+shown if the helper starts but cannot launch, close or restore the windows.
+
+Copy the script to the projector PC and use its actual path and audience link
+in the following standard VBA module. The machine needs Chrome, Windows
+PowerShell and permission to run the script; no administrator rights should
+be necessary. The presentation must be macro-enabled and macros permitted.
+Chrome uses a separate, persistent profile at
+`%LOCALAPPDATA%\PerformanceStudioKioskProfile`: it does not share logins or
+browser-local video copies with the normal Chrome profile.
+
+```vb
+#If VBA7 Then
+Private Declare PtrSafe Function GetForegroundWindow Lib "user32" () As LongPtr
+#Else
+Private Declare Function GetForegroundWindow Lib "user32" () As Long
+#End If
+
+Public Events As PresentationEvents
+
+Sub StartPresentation()
+    Set Events = New PresentationEvents
+    Set Events.App = Application
+    ActivePresentation.SlideShowSettings.Run
+End Sub
+
+Sub LaunchPerformanceStudio(ByVal Wn As PowerPoint.SlideShowWindow)
+#If VBA7 Then
+    Dim showHwnd As LongPtr
+#Else
+    Dim showHwnd As Long
+#End If
+    Dim scriptPath As String
+    Dim audienceUrl As String
+    Dim command As String
+
+    scriptPath = "C:\Show\presentation-kiosk-return.ps1"
+    audienceUrl = "https://www.jackcapstaff.com/live/watch/2026-12-18/"
+    Wn.Activate
+    showHwnd = GetForegroundWindow()
+    If showHwnd = 0 Then
+        MsgBox "Could not find the PowerPoint slideshow window."
+        Exit Sub
+    End If
+    command = "powershell.exe -NoProfile -WindowStyle Hidden -File """ _
+        & scriptPath & """ -Url """ & audienceUrl _
+        & """ -SlideShowHwnd " & CStr(showHwnd)
+    Shell command, vbHide
+End Sub
+```
+
+In the `PresentationEvents` class, keep the existing `App` declaration and
+change the launch line to pass the slideshow window:
+
+```vb
+Private Sub App_SlideShowOnNext(ByVal Wn As SlideShowWindow)
+    If Wn.View.Slide.SlideIndex = 2 And Not launched Then
+        launched = True
+        LaunchPerformanceStudio Wn
+    End If
+End Sub
+```
+
+Start the slideshow with `StartPresentation`. Rehearse on the actual projector
+PC, including the projector arrangement, clicker and browser playback: the
+click must send Down Arrow, and the kiosk must have keyboard focus. The return
+click leaves PowerPoint on its current slide; another click can advance it.
+Windows focus restrictions or script execution policy may prevent the setup
+from working on a particular PC. Have a manual fallback available and check
+the script's execution policy if PowerShell never starts the helper.
 
 To start the music before the picture, select the musical hit point that should
 coincide with the start of the video and choose **Start video at this hit

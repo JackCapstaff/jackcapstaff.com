@@ -338,6 +338,32 @@ class ClickTrackBrowserTests(unittest.TestCase):
                 self.assertTrue(page.locator("#practice-player").evaluate("(el) => el.classList.contains('fade-in')"))
                 self.assertEqual(viewer.locator("#presentation-player").evaluate(
                     "(el) => getComputedStyle(el).animationDuration"), "0.8s")
+                # Simulate the audience decoder gradually falling behind while
+                # the conductor continues on the same musical section.
+                page.wait_for_timeout(3500)
+                before = viewer.evaluate("""() => {
+                    const player = window.mockPlayers[0];
+                    player.time -= 0.9;
+                    return player.seeks.length;
+                }""")
+                viewer.wait_for_function("(count) => window.mockPlayers[0].seeks.length > count", arg=before, timeout=6000)
+                public_state = public_client.get(urlsplit(url).path + "state").json
+                self.assertAlmostEqual(viewer.evaluate("window.mockPlayers[0].getCurrentTime()"),
+                                       public_state["time"], delta=0.5)
+                before = viewer.evaluate("window.mockPlayers[0].seeks.length")
+                viewer.wait_for_timeout(1500)
+                self.assertEqual(viewer.evaluate("window.mockPlayers[0].seeks.length"), before)
+                viewer.evaluate("""() => {
+                    const player = window.mockPlayers[0];
+                    player.originalSeek = player.seekTo;
+                    player.seekTo = time => player.originalSeek(time - 0.9);
+                    player.time -= 0.9;
+                }""")
+                viewer.wait_for_function("(count) => window.mockPlayers[0].seeks.length > count", arg=before, timeout=6000)
+                before = viewer.evaluate("window.mockPlayers[0].seeks.length")
+                viewer.wait_for_timeout(1800)
+                self.assertEqual(viewer.evaluate("window.mockPlayers[0].seeks.length"), before)
+                viewer.evaluate("window.mockPlayers[0].seekTo = window.mockPlayers[0].originalSeek")
                 for offset in (0.5, -0.5, 0):
                     before = viewer.evaluate("window.mockPlayers[0].seeks.length")
                     page.locator("#presentation-offset").fill(str(offset))

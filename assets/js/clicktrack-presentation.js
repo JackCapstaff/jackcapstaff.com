@@ -9,6 +9,7 @@
   let media = null, player = null, desired = null, sourceKey = null, syncKey = null, generation = 0;
   let youtubeApi = null, lastState = Date.now(), loadTimer = null;
   let publicKey = 0, receivedAt = 0, ended = false;
+  let lastDriftSeek = -Infinity;
   let playbackMessage = '';
   const send = (type, message = '') => {
     if (!publicStateUrl) parent?.postMessage({ channel: 'clicktrack-presentation', type, message }, origin);
@@ -32,9 +33,13 @@
     if (!media || !desired) return;
     media.mute(desired.muted);
     const time = media.time();
-    if (syncKey !== desired.key || !Number.isFinite(time) || Math.abs(time - desired.time) > 1.5) {
-      media.seek(desired.time);
+    const target = desired.time + (publicStateUrl && desired.playing ? Math.max(0, performance.now() - receivedAt) / 1000 : 0);
+    const changed = syncKey !== desired.key;
+    const drift = !Number.isFinite(time) || Math.abs(time - target) > (desired.playing ? 0.5 : 0.15);
+    if (changed || (drift && performance.now() - lastDriftSeek >= 3000)) {
+      media.seek(target);
       syncKey = desired.key;
+      lastDriftSeek = performance.now();
     }
     if (desired.playing) media.play(); else media.pause();
   }
