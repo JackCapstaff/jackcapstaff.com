@@ -256,7 +256,7 @@ class ClickTrackBrowserTests(unittest.TestCase):
                 except Error as error:
                     self.skipTest(f"Chrome is unavailable: {error}")
                 conductor = browser.new_context(viewport={"width": 1440, "height": 1100})
-                audience = browser.new_context()
+                audience = browser.new_context(viewport={"width": 1280, "height": 720})
                 mock_player = """
                   window.mockPlayers = [];
                   window.YT = {Player: function(frame, config) {
@@ -328,6 +328,34 @@ class ClickTrackBrowserTests(unittest.TestCase):
                 self.assertIsNone(viewer.evaluate("window.opener"))
                 viewer.wait_for_function("window.mockPlayers.length === 1")
                 self.assertIn("controls=0", viewer.locator("#presentation-player iframe").get_attribute("src"))
+                self.assertEqual(viewer.locator("#presentation-player iframe").evaluate(
+                    "(el) => getComputedStyle(el).display"), "block")
+                self.assertEqual(viewer.evaluate("""() => ({
+                    width: document.documentElement.scrollWidth,
+                    height: document.documentElement.scrollHeight,
+                    viewportWidth: innerWidth,
+                    viewportHeight: innerHeight,
+                    cursor: getComputedStyle(document.elementFromPoint(innerWidth / 2, innerHeight / 2)).cursor,
+                    target: document.elementFromPoint(innerWidth / 2, innerHeight / 2).id
+                })"""), {"width": 1280, "height": 720, "viewportWidth": 1280, "viewportHeight": 720,
+                         "cursor": "none", "target": "presentation-overlay"})
+                viewer.locator("#presentation-unlock").evaluate("(el) => el.hidden = false")
+                self.assertTrue(viewer.locator("#presentation-unlock").evaluate("""el => {
+                    const rect = el.getBoundingClientRect();
+                    return document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2) === el
+                        && getComputedStyle(el).cursor === 'pointer';
+                }"""))
+                viewer.locator("#presentation-unlock").evaluate("(el) => el.hidden = true")
+                viewer.evaluate("window.returnKeys = 0; window.addEventListener('keydown', e => { if (e.key === 'ArrowDown') window.returnKeys++; })")
+                viewer.mouse.click(640, 360)
+                viewer.keyboard.press("ArrowDown")
+                self.assertEqual(viewer.evaluate("window.returnKeys"), 1)
+                local_viewer = conductor.new_page()
+                local_viewer.goto("http://clicktrack.test/clicktrack/presentation/")
+                self.assertEqual(local_viewer.locator("#presentation-overlay").count(), 0)
+                self.assertNotEqual(local_viewer.locator("body").evaluate(
+                    "(el) => getComputedStyle(el).cursor"), "none")
+                local_viewer.close()
                 self.assertTrue(viewer.locator("#presentation-player").evaluate("(el) => el.classList.contains('blank')"))
                 self.assertNotIn("Private conductor notes", viewer.content())
                 self.assertEqual(public_client.get("/clicktrack/api/tracks").status_code, 401)

@@ -705,6 +705,9 @@ The audience player corrects playback when it drifts by more than about half a
 second, with a cooldown between drift corrections to avoid repeated seeking.
 YouTube may seek only approximately and can buffer, so rehearse the full video;
 for critical projection use the local presentation or a wired display.
+The public audience page hides its cursor and prevents interaction with the
+video, including YouTube's overlay controls. Playback-unlock prompts remain
+clickable. The conductor controls playback as usual.
 
 Keep the conductor page open with internet access. Cross-device timing is
 approximate (updates are polled about once a second); buffering, network delays,
