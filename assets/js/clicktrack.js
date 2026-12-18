@@ -2813,7 +2813,7 @@
 
   let practice = null;
   const presentation = { window: null, connected: false, ready: false, timer: null, connectTimer: null };
-  const publicPresentation = { id: null, timer: null, busy: false, creating: false, offset: 0, expiresAt: null };
+  const publicPresentation = { id: null, timer: null, busy: false, creating: false, offset: 0, driftAllowance: 1, expiresAt: null };
   let savedPublicLinks = [];
   function expiryText(seconds) {
     return new Date(seconds * 1000).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
@@ -2840,6 +2840,7 @@
       playing: !!source.playing && !E.suspended && E.playing,
       blank: source.beforeVideo === true,
       offset: publicPresentation.offset,
+      driftAllowance: publicPresentation.driftAllowance,
       audio: $('presentation-public-audio').checked,
     };
   }
@@ -5621,6 +5622,16 @@
           return;
         }
         publicPresentation.offset = input.valueAsNumber;
+        publishPublicPresentation();
+      });
+      $('presentation-drift').addEventListener('change', (event) => {
+        const input = event.target;
+        if (!input.reportValidity() || !Number.isFinite(input.valueAsNumber)) {
+          input.value = String(publicPresentation.driftAllowance);
+          $('presentation-share-status').textContent = 'Enter an audience drift allowance from 0.1 to 10 seconds.';
+          return;
+        }
+        publicPresentation.driftAllowance = input.valueAsNumber;
         publishPublicPresentation();
       });
       $('presentation-share-stop').addEventListener('click', stopPublicPresentation);

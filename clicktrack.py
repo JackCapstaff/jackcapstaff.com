@@ -292,10 +292,13 @@ def _public_video_state(data):
     offset = data.get("offset", 0)
     if isinstance(offset, bool) or not isinstance(offset, (int, float)) or not math.isfinite(offset) or not -10 <= offset <= 10:
         abort(400, description="Audience timing offset must be between -10 and +10 seconds.")
+    drift = data.get("driftAllowance", 1)
+    if isinstance(drift, bool) or not isinstance(drift, (int, float)) or not math.isfinite(drift) or not 0.1 <= drift <= 10:
+        abort(400, description="Audience drift allowance must be between 0.1 and 10 seconds.")
     audio = data.get("audio", False)
     if type(audio) is not bool:
         abort(400, description="Audience film audio must be boolean.")
-    return {"videoId": video_id, "time": position, "playing": data["playing"], "blank": data["blank"], "offset": round(offset, 3), "audio": audio}
+    return {"videoId": video_id, "time": position, "playing": data["playing"], "blank": data["blank"], "offset": round(offset, 3), "driftAllowance": round(drift, 3), "audio": audio}
 
 
 @clicktrack_bp.post("/api/presentations")
@@ -454,6 +457,7 @@ def public_presentation_state(token):
         "source": {"kind": "youtube", "id": state["videoId"], "key": state["videoId"]},
         "time": max(0, min(86400, state["time"] + (age + offset if playing else 0))),
         "offset": offset,
+        "driftAllowance": state.get("driftAllowance", 1),
         "muted": not state.get("audio", False),
         "playing": playing,
         "blank": state["blank"] or waiting, "waiting": waiting,

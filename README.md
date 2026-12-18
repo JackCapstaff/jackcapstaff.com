@@ -701,8 +701,13 @@ stale connections. The range is -10 to +10 seconds, default 0 on page load;
 it is not saved with the track. Network-delay estimation is already automatic,
 but YouTube buffering and individual screen delay cannot be measured reliably.
 A shared offset cannot guarantee frame-accurate sync across different devices.
-The audience player corrects playback when it drifts by more than about half a
-second, with a cooldown between drift corrections to avoid repeated seeking.
+Set **Audience drift allowance (seconds)** to control how far the public video
+may drift while playing before it is corrected: the default is 1 second, and
+the range is 0.1 to 10 seconds. A larger value may reduce visible interruptions
+but permits more drift. It applies live to all viewers, resets to 1 when the
+conductor page reloads, and does not change the click or local presentation.
+Explicit seeks, playback changes and paused corrections remain independent of
+this allowance. Drift corrections have a cooldown to avoid repeated seeking.
 YouTube may seek only approximately and can buffer, so rehearse the full video;
 for critical projection use the local presentation or a wired display.
 The public audience page hides its cursor and prevents interaction with the

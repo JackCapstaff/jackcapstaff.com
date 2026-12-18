@@ -356,7 +356,7 @@ class ClickTrackStorageTests(unittest.TestCase):
         self.assertEqual(page.headers["X-Robots-Tag"], "noindex, nofollow")
         self.assertEqual(response.json, {
             "source": {"kind": "youtube", "id": "abcdefghijk", "key": "abcdefghijk"},
-            "time": 13.5, "playing": True, "blank": False, "waiting": False, "offset": 0, "muted": True,
+            "time": 13.5, "playing": True, "blank": False, "waiting": False, "offset": 0, "driftAllowance": 1, "muted": True,
         })
         path = f"/clicktrack/api/presentations/{live['id']}"
         self.assertEqual(public.post("/clicktrack/api/presentations", json=state).status_code, 401)
@@ -493,6 +493,13 @@ class ClickTrackStorageTests(unittest.TestCase):
             response = public.get(live["url"] + "state").json
         self.assertEqual(response["time"], 21)
         self.assertEqual(response["offset"], 0)
+        self.assertEqual(response["driftAllowance"], 1)
+        for allowance in (0.1, 0.5, 1, 1.5, 10):
+            with self.subTest(driftAllowance=allowance):
+                with patch("clicktrack.time.time", return_value=now):
+                    self.assertEqual(self.client.put(path, json={**state, "driftAllowance": allowance}).status_code, 200)
+                with patch("clicktrack.time.time", return_value=now + 1):
+                    self.assertEqual(public.get(live["url"] + "state").json["driftAllowance"], allowance)
         with patch("clicktrack.time.time", return_value=now):
             self.assertEqual(self.client.put(path, json={**state, "audio": True}).status_code, 200)
         with patch("clicktrack.time.time", return_value=now + 1):
@@ -517,6 +524,9 @@ class ClickTrackStorageTests(unittest.TestCase):
             {"playing": "yes"}, {"blank": 0},
             {"offset": True}, {"offset": "0.5"}, {"offset": None}, {"offset": 10.1},
             {"offset": -10.1}, {"offset": float("nan")}, {"offset": float("inf")},
+            {"driftAllowance": True}, {"driftAllowance": "1"}, {"driftAllowance": None},
+            {"driftAllowance": 0}, {"driftAllowance": 10.1},
+            {"driftAllowance": float("nan")}, {"driftAllowance": float("inf")},
             {"audio": "true"}, {"audio": 1}, {"audio": None},
         ):
             with self.subTest(invalid=invalid):

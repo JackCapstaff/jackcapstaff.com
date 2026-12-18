@@ -35,7 +35,8 @@
     const time = media.time();
     const target = desired.time + (publicStateUrl && desired.playing ? Math.max(0, performance.now() - receivedAt) / 1000 : 0);
     const changed = syncKey !== desired.key;
-    const drift = !Number.isFinite(time) || Math.abs(time - target) > (desired.playing ? 0.5 : 0.15);
+    const allowance = desired.playing ? (publicStateUrl ? desired.driftAllowance : 0.5) : 0.15;
+    const drift = !Number.isFinite(time) || Math.abs(time - target) > allowance;
     if (changed || (drift && performance.now() - lastDriftSeek >= 3000)) {
       media.seek(target);
       syncKey = desired.key;

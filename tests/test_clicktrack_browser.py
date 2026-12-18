@@ -186,6 +186,7 @@ class ClickTrackBrowserTests(unittest.TestCase):
                 performer.wait_for_function("document.querySelector('#d-clock-status').textContent.includes('Paused')")
                 self.assertTrue(performer.locator("#presentation-share").is_hidden())
                 self.assertTrue(performer.locator("#presentation-offset").is_hidden())
+                self.assertTrue(performer.locator("#presentation-drift").is_hidden())
                 self.assertTrue(performer.locator("#presentation-public-audio").is_hidden())
                 self.assertTrue(performer.locator("#presentation-open").is_visible())
                 admin.locator("#track-actions > summary").click()
@@ -369,15 +370,24 @@ class ClickTrackBrowserTests(unittest.TestCase):
                 # Simulate the audience decoder gradually falling behind while
                 # the conductor continues on the same musical section.
                 page.wait_for_timeout(3500)
+                self.assertEqual(page.locator("#presentation-drift").input_value(), "1")
                 before = viewer.evaluate("""() => {
                     const player = window.mockPlayers[0];
                     player.time -= 0.9;
                     return player.seeks.length;
                 }""")
+                viewer.wait_for_timeout(2200)
+                self.assertEqual(viewer.evaluate("window.mockPlayers[0].seeks.length"), before)
+                page.locator("#presentation-drift").fill("0.5")
+                page.locator("#presentation-drift").dispatch_event("change")
                 viewer.wait_for_function("(count) => window.mockPlayers[0].seeks.length > count", arg=before, timeout=6000)
                 public_state = public_client.get(urlsplit(url).path + "state").json
+                self.assertEqual(public_state["driftAllowance"], 0.5)
                 self.assertAlmostEqual(viewer.evaluate("window.mockPlayers[0].getCurrentTime()"),
                                        public_state["time"], delta=0.5)
+                page.locator("#presentation-drift").fill("11")
+                page.locator("#presentation-drift").dispatch_event("change")
+                self.assertEqual(page.locator("#presentation-drift").input_value(), "0.5")
                 before = viewer.evaluate("window.mockPlayers[0].seeks.length")
                 viewer.wait_for_timeout(1500)
                 self.assertEqual(viewer.evaluate("window.mockPlayers[0].seeks.length"), before)
