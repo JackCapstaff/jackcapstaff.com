@@ -4,10 +4,24 @@ import { setupPreflight } from './preflight.js';
 import { musicalVisualState } from './music.js';
 import { applyOutput } from './output.js';
 import { setupVisualInput } from './input.js';
+import { LocalMedia } from './local-media.js';
 
 const player = new PresentationPlayer($('preview'), $('player-status'), $('allow-playback'));
 player.muted = true;
 let state = null, received = 0, queue = Promise.resolve(), connected = true;
+let resolvedShow = null;
+const local = new LocalMedia($('control-local-files'), $('control-local-status'), () => {
+  if (state) resolvedShow = local.resolve(state.show);
+});
+local.render();
+$('control-local-bulk').onchange = async event => {
+  const input = event.target, files = [...input.files];
+  if (!files.length) return;
+  input.disabled = true;
+  try { await local.chooseMany(files, $('control-local-results')); }
+  finally { input.value = ''; input.disabled = false; }
+};
+window.addEventListener('pagehide', () => local.dispose());
 let slides = [], nextId = null, cards = [];
 let musicSession = null, musicKey = null, musicPlaying = false, musicLastSeen = 0, musicTimedOut = false;
 let musicTransport = null;
@@ -169,6 +183,10 @@ function accept(value) {
   const changed = JSON.stringify(state?.show) !== JSON.stringify(value.show);
   const placeholderChanged = !state || state.placeholderAsset?.id !== value.placeholderAsset?.id;
   state = value;
+  if (changed) {
+    local.setCues(value.show.cues);
+    resolvedShow = local.resolve(value.show);
+  }
   $('show-heading').textContent = value.show.title || config.title;
   $('saved-changes').hidden = !value.hasSavedChanges;
   $('version-status').textContent = !value.active ? 'Previewing the latest saved presentation. Nothing is on air.'
@@ -357,7 +375,7 @@ async function init() {
           if (document.activeElement !== $('seek-time')) $('seek-time').value = now.position.toFixed(1);
         }
         player.muted = !$('monitor-sound').checked || state.muted || state.output?.pattern && state.output.pattern !== 'off';
-        player.render(state.show, now.position, now.playing, state.black,
+        player.render(resolvedShow || state.show, now.position, now.playing, state.black,
           state.placeholder ? state.placeholderAsset : null, state.musicFrozen, state.cutCue);
         applyOutput($('preview'), state.output, state.black);
         navigation(now.position, now.playing);

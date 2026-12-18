@@ -12,6 +12,16 @@
       <h2>Current view</h2>
       <div id="preview" class="screen controller-screen"></div>
       <p id="player-status" role="status"></p><button id="allow-playback" hidden>Allow media playback</button>
+      <details>
+        <summary>Local video setup for controller preview</summary>
+        <p class="hint">Select local videos for this controller, or restore copies saved in this browser on this computer. A different projector computer needs its own local copies.</p>
+        <label>Match multiple downloaded videos by name
+          <input id="control-local-bulk" type="file" multiple accept=".mp4,.webm,.mov,video/*">
+        </label>
+        <ul id="control-local-results" aria-live="polite"></ul>
+        <div id="control-local-files"></div>
+        <p id="control-local-status" role="status" aria-live="polite"></p>
+      </details>
       <p id="current-cue-name" class="presenter-cue-name">No broadcast running</p>
       <p id="progression-status" class="progression-status" role="status" aria-live="polite">OFF AIR</p>
       <p id="output-warning" class="output-warning" role="status" hidden></p>

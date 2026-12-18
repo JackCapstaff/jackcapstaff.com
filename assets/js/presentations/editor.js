@@ -2,11 +2,37 @@ import { $, api, config, cueThumbnail, duration, element, limitPosition, message
 import { PresentationPlayer, youtubeDuration, youtubeMetadata, youtubePlaylist } from './player.js';
 import { setupPreflight } from './preflight.js';
 import { folderFiles, powerpointFiles } from './import.js';
-import { readLocalVideo } from './local-media.js';
+import { LocalMedia, readLocalVideo } from './local-media.js';
 
 let show = null, assets = [], selected = null, dirty = false, formDirty = false, editVersion = 0, compiledShow = null;
 let preview = { position: 0, playing: false, at: performance.now() };
 const player = new PresentationPlayer($('preview'), $('player-status'), $('allow-playback'));
+let previewSource = null, resolvedPreview = null;
+const previewMedia = new LocalMedia($('preview-local-files'), $('preview-local-status'), () => { resolvedPreview = null; });
+function syncPreviewSources(source) {
+  const library = assets.filter(asset => asset.localOnly).map(asset => ({
+    kind: 'video', asset, offset: 0, duration: 0,
+  }));
+  previewMedia.setCues([...library, ...source.cues]);
+  previewSource = source;
+  resolvedPreview = null;
+}
+function previewShow() {
+  const source = compiled();
+  if (source !== previewSource) syncPreviewSources(source);
+  if (!resolvedPreview) resolvedPreview = previewMedia.resolve(source);
+  return resolvedPreview;
+}
+$('preview-local-bulk').onchange = async event => {
+  const input = event.target, files = [...input.files];
+  if (!files.length) return;
+  input.disabled = true;
+  try {
+    syncPreviewSources(compiled());
+    await previewMedia.chooseMany(files, $('preview-local-results'));
+  } finally { input.value = ''; input.disabled = false; }
+};
+window.addEventListener('pagehide', () => previewMedia.dispose());
 const form = $('cue-form');
 const numeric = new Set(['start', 'duration', 'fade', 'fadeOut', 'offset', 'volume', 'fontSize', 'youtubeBlackHold', 'youtubeBlackFade']);
 const undo = [], redo = [];
@@ -14,6 +40,7 @@ let lastEdit = null;
 let musicTracks = [], musicEditing = null;
 let availableShows = [], concertPreview = { cues: [] };
 let uploading = false, importItems = [], importStop = false;
+let localSequence = [], sequenceDrag = null;
 const newId = () => Array.from(crypto.getRandomValues(new Uint8Array(16)), value => value.toString(16).padStart(2, '0')).join('');
 const youtubeLookups = new Map();
 async function detectYoutubeDuration(asset) {
@@ -271,8 +298,9 @@ function add(kind, asset, lane, start) {
     : ['video', 'audio'].includes(kind) ? asset.duration : 5;
   const cue = { id: newId(),
     kind, lane, name: (asset?.name || (kind === 'text' ? 'Text overlay' : 'Black cue')).slice(0, 120),
-    start, duration: seconds || 10, transition: ['video', 'youtube'].includes(kind) ? 'fade' : 'cut', fade: Math.min(0.8, seconds || 10), fadeOut: 0,
+    start, duration: seconds || 10, transition: 'cut', fade: 0, fadeOut: 0,
     advance: 'auto', offset: 0, volume: 1, muted: kind !== 'audio',
+    ...(kind === 'youtube' ? { youtubeBlackHold: 0, youtubeBlackFade: 0 } : {}),
     ...(asset ? { assetId: asset.id } : {}),
     ...(kind === 'text' ? { text: 'Your text here', color: '#ffffff', fontSize: 6, position: 'bottom' } : {}) };
   try {
@@ -303,7 +331,90 @@ async function addAsset(asset, lane, position, bypass) {
   if (warning && show.cues.length > previous) message(warning, true);
 }
 function endOfLane(lane) { return duration(show.cues.filter(cue => cue.lane === lane)); }
+function renderLocalSequence() {
+  const available = new Map(assets.filter(asset => asset.localOnly).map(asset => [asset.id, asset]));
+  localSequence = localSequence.filter(item => available.has(item.id));
+  const known = new Set(localSequence.map(item => item.id));
+  for (const asset of [...available.values()].sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' }))) {
+    if (!known.has(asset.id)) localSequence.push({ id: asset.id, checked: false });
+  }
+  const list = $('local-sequence-list');
+  list.replaceChildren();
+  for (const [index, item] of localSequence.entries()) {
+    const asset = available.get(item.id), row = element('li');
+    row.draggable = true;
+    row.dataset.assetId = item.id;
+    row.ondragstart = event => {
+      sequenceDrag = item.id;
+      event.dataTransfer.effectAllowed = 'move';
+      event.dataTransfer.setData('text/plain', String(item.id));
+    };
+    row.ondragend = () => { sequenceDrag = null; };
+    row.ondragover = event => { if (sequenceDrag !== null) event.preventDefault(); };
+    row.ondrop = event => {
+      if (sequenceDrag === null) return;
+      event.preventDefault();
+      const from = localSequence.findIndex(entry => entry.id === sequenceDrag);
+      if (from < 0 || from === index) return;
+      const [moved] = localSequence.splice(from, 1);
+      localSequence.splice(index, 0, moved);
+      sequenceDrag = null;
+      renderLocalSequence();
+    };
+    const label = element('label');
+    const check = document.createElement('input');
+    check.type = 'checkbox';
+    check.checked = item.checked;
+    check.onchange = () => { item.checked = check.checked; };
+    label.append(check, document.createTextNode(`${asset.name} (${asset.duration.toFixed(1)}s)`));
+    const up = element('button', 'Move up');
+    up.type = 'button';
+    up.disabled = index === 0;
+    up.setAttribute('aria-label', `Move ${asset.name} up`);
+    up.onclick = () => { [localSequence[index - 1], localSequence[index]] = [localSequence[index], localSequence[index - 1]]; renderLocalSequence(); };
+    const down = element('button', 'Move down');
+    down.type = 'button';
+    down.disabled = index === localSequence.length - 1;
+    down.setAttribute('aria-label', `Move ${asset.name} down`);
+    down.onclick = () => { [localSequence[index], localSequence[index + 1]] = [localSequence[index + 1], localSequence[index]]; renderLocalSequence(); };
+    row.append(label, up, down);
+    list.append(row);
+  }
+}
+for (const [id, checked] of [['local-sequence-all', true], ['local-sequence-none', false]]) {
+  $(id).onclick = () => { for (const item of localSequence) item.checked = checked; renderLocalSequence(); };
+}
+$('local-sequence-add').onclick = () => {
+  const selectedAssets = localSequence.filter(item => item.checked).map(item => assets.find(asset => asset.id === item.id));
+  if (!selectedAssets.length) { message('Select at least one local video.', true, 'local-sequence-status'); return; }
+  if (show.programme) { message('Open a set presentation to add videos to its timeline, not a concert collection.', true, 'local-sequence-status'); return; }
+  if (!canLeaveCue()) return;
+  const transition = $('local-sequence-transition').value;
+  if ((transition !== 'cut' && !$('local-sequence-fade').reportValidity()) || !$('local-sequence-fade-out').reportValidity()) return;
+  const fade = transition === 'cut' ? 0 : Number($('local-sequence-fade').value);
+  const fadeOut = Number($('local-sequence-fade-out').value);
+  let start = endOfLane('picture');
+  const cues = selectedAssets.map(asset => {
+    const cue = { id: newId(), name: asset.name.slice(0, 120), kind: 'video', lane: 'picture', assetId: asset.id,
+      start, duration: asset.duration, offset: 0, volume: 1, muted: !$('local-sequence-sound').checked,
+      transition, fade, fadeOut, advance: $('local-sequence-advance').value };
+    start += asset.duration;
+    return cue;
+  });
+  try {
+    validate([...show.cues, ...cues]);
+    show.cues.push(...cues);
+    formDirty = false;
+    changed();
+    select(cues[0].id);
+    for (const item of localSequence) item.checked = false;
+    renderLocalSequence();
+    message(`${cues.length} videos appended in the chosen order. Save presentation to keep them.`, false, 'local-sequence-status');
+  } catch (error) { message('No videos added: ' + error.message, true, 'local-sequence-status'); }
+};
 function renderAssets() {
+  previewSource = null;
+  renderLocalSequence();
   $('asset-list').replaceChildren();
   const filter = $('asset-filter').value;
   for (const asset of assets.filter(asset => filter === 'all' || (filter === 'local' ? asset.localOnly :
@@ -837,6 +948,10 @@ $('local-video-file').onchange = async event => {
         media = await readLocalVideo(file);
         const asset = await api('assets/local-video', 'POST', { name: file.name, duration: media.duration });
         assets.unshift(asset);
+        localSequence.push({ id: asset.id, checked: true });
+        syncPreviewSources(compiled());
+        previewMedia.selectMedia(String(asset.id), file, media, asset.url);
+        media = null;
         saved += 1;
         results.append(element('li', `Saved: ${file.name}`));
       } catch (error) {
@@ -847,7 +962,8 @@ $('local-video-file').onchange = async event => {
       }
     }
     renderAssets();
-    message(`${saved === 1 ? 'Local-only video reference saved' : `${saved} local-only video references saved`}; ${failed} failed. Add them to the timeline and save; choose downloaded files on each audience computer.`, !!failed);
+    previewMedia.render();
+    message(`${saved === 1 ? 'Local-only video reference saved' : `${saved} local-only video references saved`}; ${failed} failed. Available for preview in this tab. To reuse on this computer, save browser copies under Local video setup for editor preview.`, !!failed);
   }
   finally {
     $('local-video-file').value = '';
@@ -902,7 +1018,7 @@ $('run-import').onclick = async () => {
           const seconds = asset.kind === 'image' ? imageDuration : asset.duration;
           const cue = { id: newId(), name: asset.name.slice(0, 120), kind: asset.kind, lane: 'picture', assetId: asset.id,
             start, duration: seconds, offset: 0, volume: 1, muted: true,
-            transition: asset.kind === 'video' ? 'fade' : 'cut', fade: asset.kind === 'video' ? Math.min(0.8, seconds) : 0,
+            transition: 'cut', fade: 0,
             fadeOut: 0, advance: 'auto' };
           start += seconds;
           return cue;
@@ -1124,6 +1240,7 @@ function openVideoSettings() {
   fields.videoTransition.value = form.elements.transition.value;
   fields.fadeIn.value = form.elements.fade.value;
   fields.videoFadeOut.value = form.elements.fadeOut.value;
+  fields.videoAdvance.value = form.elements.advance.value;
   $('youtube-video-settings').hidden = cue.kind !== 'youtube';
   fields.youtubeHold.value = form.elements.youtubeBlackHold.value;
   fields.youtubeFade.value = form.elements.youtubeBlackFade.value;
@@ -1154,6 +1271,7 @@ $('video-settings-form').onsubmit = event => {
   form.elements.transition.value = fields.videoTransition.value;
   form.elements.fade.value = fields.fadeIn.value;
   form.elements.fadeOut.value = fields.videoFadeOut.value;
+  form.elements.advance.value = fields.videoAdvance.value;
   if (cue.kind === 'youtube') {
     form.elements.youtubeBlackHold.value = fields.youtubeHold.value;
     form.elements.youtubeBlackFade.value = fields.youtubeFade.value;
@@ -1327,7 +1445,7 @@ async function init() {
     message('Drag media onto the timeline, or add text and black cues below.');
     function frame() {
       const now = previewNow();
-      player.render(compiled(), now.position, now.playing);
+      player.render(previewShow(), now.position, now.playing);
       $('preview-play').textContent = now.playing ? 'Pause preview' : 'Play preview';
       if (document.activeElement !== $('preview-time')) $('preview-time').value = now.position.toFixed(1);
       $('timeline-scrub').value = now.position;

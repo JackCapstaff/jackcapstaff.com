@@ -4,6 +4,30 @@ function matchName(name) {
   return name.replace(/\.(mp4|webm|mov)$/i, '').trim().toLowerCase();
 }
 
+function storedKey(key, source) { return JSON.stringify([key, source]); }
+
+function openVideoStore() {
+  return new Promise((resolve, reject) => {
+    const request = indexedDB.open('presentation-local-videos', 1);
+    request.onupgradeneeded = () => request.result.createObjectStore('videos');
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error);
+    request.onblocked = () => reject(new Error('Browser video storage is blocked by another tab.'));
+  });
+}
+
+async function videoStore(mode, operation) {
+  const db = await openVideoStore();
+  try {
+    return await new Promise((resolve, reject) => {
+      const tx = db.transaction('videos', mode);
+      const request = operation(tx.objectStore('videos'));
+      tx.oncomplete = () => resolve(request.result);
+      tx.onabort = tx.onerror = () => reject(tx.error || request.error || new Error('Browser storage transaction failed.'));
+    });
+  } finally { db.close(); }
+}
+
 export async function readLocalVideo(file) {
   if (!file?.size) throw new Error('Choose a downloaded, non-empty local video file.');
   const url = URL.createObjectURL(file), video = document.createElement('video');
@@ -42,8 +66,42 @@ export class LocalMedia {
     this.entries = new Map();
     this.selected = new Map();
     this.pending = new Set();
+    this.restoring = new Set();
+    this.restoreRunning = false;
+    this.restoreAgain = false;
     this.bulkBusy = false;
     this.version = 0;
+    this.disposed = false;
+    this.channel = typeof BroadcastChannel === 'undefined' ? null : new BroadcastChannel('presentation-local-videos');
+    if (this.channel) this.channel.onmessage = event => {
+      if (event.data?.type === 'saved') this.restore();
+    };
+    const storage = element('div');
+    const explanation = element('p', 'Optional: save copies of selected videos in this browser for later and other tabs on this computer. Uses disk space; browser storage can be cleared or evicted. Do not use shared computers for private videos.');
+    const save = element('button', 'Save selected videos on this browser');
+    save.type = 'button';
+    const remove = element('button', 'Delete all saved video copies on this browser');
+    remove.type = 'button';
+    const storageStatus = element('p');
+    storageStatus.setAttribute('role', 'status');
+    storageStatus.setAttribute('aria-live', 'polite');
+    this.storageStatus = storageStatus;
+    save.onclick = async () => {
+      save.disabled = remove.disabled = true;
+      try { await this.saveSelected(); }
+      finally { save.disabled = remove.disabled = false; }
+    };
+    remove.onclick = async () => {
+      if (!confirm('Delete all saved video copies for this website on this browser? Original files and current tab selections are not deleted.')) return;
+      save.disabled = remove.disabled = true;
+      try {
+        await videoStore('readwrite', store => store.clear());
+        this.storageStatus.textContent = 'Saved browser copies deleted. Open tabs may still have selected files until closed.';
+      } catch (error) { this.storageStatus.textContent = 'Could not delete saved browser copies: ' + error.message; }
+      finally { save.disabled = remove.disabled = false; }
+    };
+    storage.append(explanation, save, remove, storageStatus);
+    host.before(storage);
   }
   setCues(cues) {
     const entries = new Map();
@@ -66,6 +124,64 @@ export class LocalMedia {
     this.render();
     this.version += 1;
     this.changed();
+    this.restore();
+  }
+  async saveSelected() {
+    const selections = [...this.selected];
+    if (!selections.length) { this.storageStatus.textContent = 'Select local videos in this tab first.'; return; }
+    let saved = 0;
+    this.storageStatus.textContent = `Saving ${selections.length} video(s) on this browser...`;
+    try {
+      const persistent = navigator.storage?.persist ? await navigator.storage.persist() : false;
+      for (const [key, selected] of selections) {
+        await videoStore('readwrite', store => store.put({ file: selected.file, name: selected.name, source: selected.source },
+          storedKey(key, selected.source)));
+        saved += 1;
+        this.storageStatus.textContent = `Saved ${saved} of ${selections.length} video(s) on this browser...`;
+        this.channel?.postMessage({ type: 'saved' });
+      }
+      this.storageStatus.textContent = `Saved ${saved} video(s) on this browser. ` +
+        (persistent ? 'Persistent storage granted; clearing browser data still removes them.' : 'Persistent storage was not granted; the browser may evict these copies. Keep the originals and check before the concert.');
+    } catch (error) {
+      this.storageStatus.textContent = `Saved ${saved} of ${selections.length}. Could not save the rest: ${error.message}. Check disk space and browser storage permissions.`;
+    }
+  }
+  async restore() {
+    if (this.restoreRunning) { this.restoreAgain = true; return; }
+    this.restoreRunning = true;
+    try {
+      do {
+        this.restoreAgain = false;
+        await this.restoreEntries();
+      } while (this.restoreAgain && !this.disposed);
+    } finally { this.restoreRunning = false; }
+  }
+  async restoreEntries() {
+    for (const [key, entry] of this.entries) {
+      if (this.selected.has(key) || this.pending.has(key) || this.restoring.has(key)) continue;
+      this.restoring.add(key);
+      let media;
+      try {
+        const saved = await videoStore('readonly', store => store.get(storedKey(key, entry.asset.url)));
+        if (!saved) continue;
+        media = await readLocalVideo(saved.file);
+        const latest = this.entries.get(key);
+        if (this.disposed || !latest || latest.asset.url !== entry.asset.url || this.selected.has(key) || this.pending.has(key)) continue;
+        if (media.duration + 0.05 < latest.end) {
+          this.storageStatus.textContent = `Saved copy of ${entry.asset.name} is too short for this show. Select the correct file again.`;
+          continue;
+        }
+        this.selectMedia(key, saved.file, media, entry.asset.url);
+        media = null;
+        this.render();
+        this.storageStatus.textContent = 'Saved local video copies restored from this browser. Verify the edits and source start before the concert.';
+      } catch (error) {
+        this.storageStatus.textContent = `Could not restore ${entry.asset.name} from browser storage: ${error.message}. Select the file again.`;
+      } finally {
+        if (media) URL.revokeObjectURL(media.url);
+        this.restoring.delete(key);
+      }
+    }
   }
   notify(text, error = false) {
     this.status.textContent = text;
@@ -101,6 +217,13 @@ export class LocalMedia {
     }
     if (!this.entries.size) this.host.append(element('p', 'No video sources in this presentation. Start a broadcast or load its saved video list.'));
   }
+  selectMedia(key, file, media, source) {
+    const previous = this.selected.get(key);
+    this.selected.set(key, { ...media, file, name: file.name, source });
+    if (previous) URL.revokeObjectURL(previous.url);
+    this.version += 1;
+    this.changed();
+  }
   async choose(key, file, bulk = false) {
     if (!file || this.pending.has(key) || (this.bulkBusy && !bulk)) return 'Selection is already in progress.';
     const entry = this.entries.get(key);
@@ -116,12 +239,8 @@ export class LocalMedia {
       if (media.duration + 0.05 < latest.end) {
         throw new Error(`The local file is too short (${media.duration.toFixed(2)}s); this show needs source through ${latest.end.toFixed(2)}s.`);
       }
-      const previous = this.selected.get(key);
-      this.selected.set(key, { ...media, name: file.name, source: entry.asset.url });
-      if (previous) URL.revokeObjectURL(previous.url);
+      this.selectMedia(key, file, media, entry.asset.url);
       media = null;
-      this.version += 1;
-      this.changed();
       if (!bulk) this.notify('Local video selected for this output computer only. Verify it is the same edit and source zero; matching duration cannot verify the content.');
       return null;
     } catch (error) {
@@ -188,6 +307,8 @@ export class LocalMedia {
     return { required, selected: this.selected.size };
   }
   dispose() {
+    this.disposed = true;
+    this.channel?.close();
     for (const selected of this.selected.values()) URL.revokeObjectURL(selected.url);
     this.selected.clear();
   }

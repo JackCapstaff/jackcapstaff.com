@@ -108,8 +108,24 @@
       <label>Register local-only videos (select one or more; no upload)
         <input id="local-video-file" type="file" multiple accept=".mp4,.webm,.mov">
       </label>
-      <p class="hint">Select multiple downloaded videos at once. Saves only each file name and duration in your library, without the files themselves; add them to the timeline and save. No Cloudinary size / three-minute upload limits; up to 24 hours. Every audience computer must choose its downloaded copies under Local video setup. OneDrive: choose "Always keep on this device" and wait for download. Use the same video edit/time zero on all devices.</p>
+      <p class="hint">Select multiple downloaded videos at once. These are not uploaded: only their names and durations are saved to the project. To reuse files in other tabs and after reload on this computer, open Local video setup for editor preview and save browser copies. Other computers need their own copies. OneDrive: choose "Always keep on this device" and wait for download.</p>
       <ul id="local-video-import-results" aria-live="polite"></ul>
+      <details id="local-sequence">
+        <summary>Arrange local videos and add as a sequence</summary>
+        <p class="hint">Select videos from the library, then drag or use the arrows to arrange them. The sequence is appended after the existing picture cues. Save the presentation afterwards.</p>
+        <div class="toolbar">
+          <button type="button" id="local-sequence-all">Select all</button>
+          <button type="button" id="local-sequence-none">Select none</button>
+        </div>
+        <ol id="local-sequence-list"></ol>
+        <label>After each video <select id="local-sequence-advance"><option value="manual">Hold until Next / click</option><option value="auto">Continue automatically</option></select></label>
+        <label>Picture transition <select id="local-sequence-transition"><option value="cut">No fade (cut)</option><option value="fade">Fade from black</option><option value="crossfade">Fade from previous picture</option></select></label>
+        <label>Fade-in length (seconds) <input id="local-sequence-fade" type="number" min="0" max="86400" step="0.1" value="0.8"></label>
+        <label>Fade-out length (seconds; 0 holds the last frame) <input id="local-sequence-fade-out" type="number" min="0" max="86400" step="0.1" value="0"></label>
+        <label><span><input id="local-sequence-sound" type="checkbox"> Play video sound</span></label>
+        <button type="button" id="local-sequence-add">Add selected videos to timeline</button>
+        <p id="local-sequence-status" role="status" aria-live="polite"></p>
+      </details>
       <form id="youtube-form">
         <label>YouTube name <input id="youtube-name" maxlength="255" value="YouTube video" required></label>
         <label>YouTube link <input id="youtube-url" type="url" required placeholder="https://youtu.be/…"></label>
@@ -147,6 +163,16 @@
       <p id="player-status" role="status"></p>
       <button id="allow-playback" hidden>Allow media playback</button>
       <p class="hint">Preview is local only. Video and YouTube cues start muted; select a cue to change its sound. Text overlays sit above the picture; audio has its own lane.</p>
+      <details>
+        <summary>Local video setup for editor preview</summary>
+        <p class="hint">Select local videos here, or save copies in this browser to reuse across tabs and after reload. On a different projector computer, select and save its own copies under the audience link's Local video setup.</p>
+        <label>Match multiple downloaded videos by name
+          <input id="preview-local-bulk" type="file" multiple accept=".mp4,.webm,.mov,video/*">
+        </label>
+        <ul id="preview-local-results" aria-live="polite"></ul>
+        <div id="preview-local-files"></div>
+        <p id="preview-local-status" role="status" aria-live="polite"></p>
+      </details>
     </section>
     <aside class="panel" id="cue-properties-panel">
       <h2>Cue properties</h2>
@@ -226,6 +252,7 @@
       <label>Fade in <select name="videoTransition"><option value="fade">From black</option><option value="crossfade">From previous picture</option><option value="cut">No fade</option></select></label>
       <label>Fade-in length (seconds) <input name="fadeIn" type="number" min="0" step="0.001" required></label>
       <label>Fade to black at end (seconds; 0 holds final frame) <input name="videoFadeOut" type="number" min="0" step="0.001" required></label>
+      <label>After this video <select name="videoAdvance"><option value="auto">Continue automatically</option><option value="manual">Hold until Next / click</option></select></label>
       <div id="youtube-video-settings" hidden>
         <label>YouTube opening black hold (seconds) <input name="youtubeHold" type="number" min="0" max="30" step="0.1"></label>
         <label>YouTube fade in from black (seconds) <input name="youtubeFade" type="number" min="0" max="30" step="0.1"></label>

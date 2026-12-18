@@ -48,13 +48,14 @@ own titles, branding and recommendations; the embed cannot guarantee that
 these overlays are hidden. Related videos are limited to the same channel.
 For uninterrupted endings, consider a permitted local video copy.
 
-For presentations without linked music, YouTube cues (including existing ones)
-default to playing muted behind black for three seconds, followed by a
-one-second picture-and-audio fade-in. Adjust **YouTube opening black hold** and
+For presentations without linked music, older YouTube cues without explicit
+opening settings play muted behind black for three seconds, followed by a
+one-second picture-and-audio fade-in. New cues default to no opening effect.
+Adjust **YouTube opening black hold** and
 **YouTube fade in from black** in cue properties or video settings; set both to
 zero to disable the opening effect. Short cues automatically shorten the
-opening to leave visible playback. Automatic transitions to another YouTube
-cue fade the outgoing video to black; a manually held YouTube picture fades
+opening to leave visible playback. When the next YouTube cue uses this effect,
+automatic transitions fade the outgoing video to black; a manually held YouTube picture fades
 down after Next as the new YouTube video starts under black. This can hide
 important opening picture and sound, and cannot guarantee YouTube overlays are
 gone. Immediate cuts bypass the effect. The next player is preloaded but does
@@ -127,7 +128,10 @@ remove the website connection needed for remote live control.
    **Register local-only videos (select one or more; no upload)**. Select multiple
    files to register them in one operation. It reads browser-playable metadata
    and stores only the file names and durations, not their contents or filesystem
-   paths. The results list reports each success or failure; retry only failed
+   paths. The selected files can be previewed in that editor tab. Open **Local
+   video setup for editor preview** and choose **Save selected videos on this
+   browser** to save copies for other tabs and future sessions in this browser.
+   The results list reports each success or failure; retry only failed
    files to avoid duplicate references. Add each reference to the picture lane, set its in point/duration, map
    musical events and save. Local references have no Cloudinary 100 MB /
    three-minute upload limits; the 24-hour timeline limit still applies.
@@ -146,10 +150,18 @@ remove the website connection needed for remote live control.
    is the same edit: verify content and source zero manually before performing.
    Other viewers need their own local copies for local-only references; an
    unselected YouTube or uploaded-video replacement falls back to its online source.
-4. Hide setup before performance (press **L** to reopen). The chosen files stay
-   available only in that tab and are never uploaded. Reloading requires file
-   selection again. Selecting a file here does not change the conductor's
-   computer or another audience computer.
+4. To reuse files on this computer after reloading, choose **Save selected videos
+   on this browser** in local setup and wait for confirmation. Saved copies are
+   restored automatically when the video list loads and are shared between the
+   editor, controller and audience tabs in the same browser and site origin.
+   Selecting without saving is temporary. Copies use disk space, may be evicted
+   unless persistent storage is granted, and are lost if site data is cleared;
+   even persistent storage is not a backup. Check every copy before the concert.
+   Each computer/browser has separate storage. Use **Delete all saved video
+   copies on this browser** to remove all shows' stored copies from this site;
+   the original files and selections in open tabs are not deleted. Anyone using
+   this browser profile with access to the matching show can use these copies.
+   Hide setup before performance (press **L** to reopen).
 5. Rehearse playback and sound on the output computer. The controller's screen
    monitor reports **LOCAL VIDEO MISSING** for required unselected files and
    shows how many local files are selected. Browser codec support, autoplay
@@ -312,13 +324,22 @@ before saving. Text and audio cues remain editable on the timeline.
 The editor shows a compact media grid alongside the timeline on wider screens.
 Filter it by YouTube, local video, uploaded video, images or audio; open
 **Add or import media** to manage uploads. New video cues use the full detected
-source length, fade in from black and hold their final frame by default. Their
+source length, cut in without a fade and hold their final frame by default. Their
 video-settings dialog shows the detected source length and lets you change
-in/stop points, fade-in and fade-out. An unknown source length needs checking.
+in/stop points, fade-in, fade-out and automatic or manual advance. An unknown source length needs checking.
 Crossfade from a previous picture requires the cues to be adjacent or overlap.
 Cancel closes the dialog and keeps the new cue with its defaults. Applying the
 dialog also applies any other pending cue-property edits; save the presentation
 to keep them. Existing YouTube cues use the black-opening defaults above.
+
+For a batch, register local-only videos, then open **Arrange local videos and
+add as a sequence**. Newly registered files are selected; existing library
+videos can be selected as well. Drag rows or use the move buttons to order them,
+choose shared advance, fade and sound settings, then add them to the end of the
+picture timeline and save. This does not upload the files; each audience tab
+still needs its own local selection. Added video cues start muted unless **Play
+video sound** is selected. Manual advance holds after each full video until
+Next or Play; it does not wait for a click before starting the first cue.
 
 Enter private presenter notes in cue properties, choose **Apply cue changes**,
 then **Save presentation**. Current and next notes appear in the controller,

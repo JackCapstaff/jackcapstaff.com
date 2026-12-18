@@ -247,6 +247,7 @@ export class PresentationPlayer {
         let out = active.fadeOut > 0 ? Math.min(1, (active.duration - elapsed) / active.fadeOut) : 1;
         if (lane === 'picture' && active.kind === 'youtube' && active.advance === 'auto' &&
             next?.kind === 'youtube' && show.youtubeTransitions !== false && !show.music &&
+            ((next.youtubeBlackHold ?? 3) > 0 || (next.youtubeBlackFade ?? 1) > 0) &&
             active.id !== cutCue && !frozen) {
           const outgoing = Math.max(0, Math.min(1, Math.min(next.start, active.start + active.duration) - position));
           out = Math.min(out, outgoing);
@@ -275,7 +276,8 @@ export class PresentationPlayer {
         const previous = cues.findLast(cue => cue.start + cue.duration <= position);
         const next = cues.find(cue => cue.start > position);
         const fadedToNext = previous?.kind === 'youtube' && previous.advance === 'auto' &&
-          next?.kind === 'youtube' && show.youtubeTransitions !== false && !show.music;
+          next?.kind === 'youtube' && show.youtubeTransitions !== false && !show.music &&
+          ((next.youtubeBlackHold ?? 3) > 0 || (next.youtubeBlackFade ?? 1) > 0);
         if (fadedToNext) pictureVisibility = 0;
         if (previous && ['video', 'youtube'].includes(previous.kind) && !previous.fadeOut && !fadedToNext) {
           wanted.set(previous.id, { cue: previous, time: previous.offset + Math.max(0, previous.duration - 0.02),
