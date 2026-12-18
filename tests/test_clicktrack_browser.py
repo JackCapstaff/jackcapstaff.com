@@ -305,12 +305,23 @@ class ClickTrackBrowserTests(unittest.TestCase):
                 page.select_option("#track-select", str(track["id"]))
                 page.wait_for_function("!document.querySelector('#presentation-share').disabled")
                 page.bring_to_front()
+                page.fill("#presentation-valid-hours", "72")
                 page.click("#presentation-share")
                 try:
                     page.wait_for_function("!document.querySelector('#presentation-share-link').hidden", timeout=5000)
                 except Error:
                     self.fail(page.locator("#presentation-share-status").text_content() + repr(errors) + repr(requests))
                 url = page.locator("#presentation-share-link").get_attribute("href")
+                with fixture.app.app_context():
+                    import time
+                    saved_link = fixture.models["ClickTrackPresentation"].query.one()
+                    self.assertAlmostEqual(saved_link.expires_at - time.time(), 72 * 3600, delta=5)
+                page.fill("#presentation-valid-hours", "120")
+                page.click("#presentation-share-expiry")
+                page.wait_for_function("document.querySelector('#presentation-share-status').textContent.includes('validity updated')")
+                with fixture.app.app_context():
+                    saved_link = fixture.models["ClickTrackPresentation"].query.one()
+                    self.assertAlmostEqual(saved_link.expires_at - time.time(), 120 * 3600, delta=5)
                 viewer = audience.new_page()
                 viewer.on("pageerror", lambda error: errors.append(str(error)))
                 viewer.goto(url)
@@ -377,19 +388,22 @@ class ClickTrackBrowserTests(unittest.TestCase):
                 page.wait_for_function("document.querySelector('#presentation-share-status').textContent.includes('interrupted')")
                 page = replacement
                 page.click("#presentation-share-stop")
-                viewer.wait_for_function("document.querySelector('#presentation-message').textContent.includes('ended')")
-                self.assertEqual(public_client.get(urlsplit(url).path).status_code, 404)
-                self.assertTrue(viewer.locator("#presentation-player").evaluate("(el) => el.classList.contains('blank')"))
-                page.click("#presentation-share")
+                viewer.wait_for_function("document.querySelector('#presentation-player').classList.contains('blank')")
+                self.assertEqual(public_client.get(urlsplit(url).path).status_code, 200)
+                page.reload()
+                page.wait_for_function("!document.querySelector('#presentation-share').disabled")
+                page.wait_for_function("document.querySelector('#presentation-saved-links').options.length > 1")
+                page.select_option("#presentation-saved-links", index=1)
+                page.wait_for_function("!document.querySelector('#presentation-resume').disabled")
+                page.once("dialog", lambda dialog: dialog.accept())
+                page.click("#presentation-resume")
                 page.wait_for_function("!document.querySelector('#presentation-share-link').hidden")
                 new_url = page.locator("#presentation-share-link").get_attribute("href")
                 self.assertEqual(url, new_url)
                 page.uncheck("#practice-enable")
-                for _ in range(50):
-                    if public_client.get(urlsplit(new_url).path).status_code == 404:
-                        break
-                    page.wait_for_timeout(100)
-                self.assertEqual(public_client.get(urlsplit(new_url).path).status_code, 404)
+                page.wait_for_function("document.querySelector('#presentation-share-status').textContent.includes('stopped')")
+                self.assertTrue(public_client.get(urlsplit(new_url).path + "state").json["blank"])
+                self.assertEqual(public_client.get(urlsplit(new_url).path).status_code, 200)
                 self.assertEqual(errors, [])
                 browser.close()
         finally:

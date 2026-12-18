@@ -668,19 +668,24 @@ YouTube seeking and synchronization are approximate; check both windows before
 performing. Closing the presentation window returns film audio to the conductor
 window. The presentation closes when you leave Perform or disable video.
 
-For viewers on other devices, as an admin choose **Create public live link** in Perform,
-then **Copy public link**. The separate `/live/watch/YYYY-MM-DD/` URL
+For viewers on other devices, as an admin choose the **Link validity from now**
+in hours (1–720, up to 30 days), then **Create public live link** in Perform
+and **Copy public link**. The default is 12 hours. The separate `/live/watch/YYYY-MM-DD/` URL
 needs no login and follows your live start, pause and seek controls. Only the
 video and playback state are public, not your track, notes or hit points.
 This supports saved YouTube videos, not files local to your computer.
 The date uses **Europe/London**, including British Summer Time. There is one
 shared broadcast per date across all admins. Creating a second broadcast
 requires explicit confirmation to replace the current one; old conductor
-updates cannot control its replacement. The daily URL is predictable and
-intentionally public, not a secret link. Stopping sharing takes it offline;
-starting again that day reuses the same URL. Viewers whose page already says
-the broadcast ended must reload it. Date changes do not redirect yesterday's
-viewers; share the new day's link when starting a new broadcast.
+updates cannot control its replacement and may change its expiry. The daily URL
+is predictable and intentionally public, not a secret link. **Stop public
+sharing** keeps the link until its expiry and blacks out its picture. To use
+the same URL on a later day, reopen Perform, choose the original link under
+**Existing unexpired link**, and select **Resume selected link**; this replaces
+any conductor using it. Select **Refresh links** if necessary. You can update
+the active link's validity from now, or revoke a stopped link. Resuming does
+not extend expiry automatically. Creating a new link on a later day makes a
+different URL, so resume the existing one if the audience already has it.
 The admin controls remote film audio using **Play film audio on audience
 devices**, off by default. It applies live to every viewer, including after
 a viewer reloads; the public page has no audio toggle. Conductor and local
@@ -707,8 +712,9 @@ it begins, in the conductor, local presentation and public audience views.
 Returning to a pre-video position or losing the live connection blacks out
 immediately; starting or seeking later into the film does not add a fade.
 The same link resumes after a temporary connection loss. **Stop public sharing**,
-changing tracks or leaving Perform stops the broadcast. Broadcasts expire after
-12 hours; after reloading the conductor or expiry, start sharing again (confirm
+changing tracks or leaving Perform stops the broadcast but keeps the link until
+expiry. After reloading the conductor, resume the unexpired link; once expired,
+create and share a new link (confirm
 replacement if asked). The same date reuses its URL; a new date gets a new URL.
 Anyone can discover and view a daily URL while active. Public playback cannot
 control the conductor.

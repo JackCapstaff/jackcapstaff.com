@@ -2813,7 +2813,21 @@
 
   let practice = null;
   const presentation = { window: null, connected: false, ready: false, timer: null, connectTimer: null };
-  const publicPresentation = { id: null, timer: null, busy: false, creating: false, offset: 0 };
+  const publicPresentation = { id: null, timer: null, busy: false, creating: false, offset: 0, expiresAt: null };
+  let savedPublicLinks = [];
+  function expiryText(seconds) {
+    return new Date(seconds * 1000).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
+  }
+  async function refreshPublicLinks(selectId = null) {
+    const data = await api('GET', '', null, CFG.publicPresentations);
+    savedPublicLinks = data.links;
+    const select = $('presentation-saved-links');
+    const previous = selectId == null ? select.value : String(selectId);
+    select.replaceChildren(new Option('No link selected', ''));
+    for (const link of savedPublicLinks) select.add(new Option(`${link.url} — expires ${expiryText(link.expiresAt)}`, String(link.id)));
+    if (savedPublicLinks.some(link => String(link.id) === previous)) select.value = previous;
+    renderPublicSharing();
+  }
 
   function publicVideoState() {
     const source = practice;
@@ -2837,6 +2851,10 @@
     $('presentation-share-stop').hidden = !active;
     $('presentation-share-link').hidden = !active;
     $('presentation-share-copy').hidden = !active;
+    $('presentation-share-expiry').hidden = !active;
+    $('presentation-resume').disabled = active || publicPresentation.creating || !canEdit
+      || !practice?.media || practice.presentationSource?.kind !== 'youtube' || !$('presentation-saved-links').value;
+    $('presentation-revoke').disabled = active || publicPresentation.creating || !$('presentation-saved-links').value;
   }
 
   async function publishPublicPresentation() {
@@ -2845,7 +2863,7 @@
     publicPresentation.busy = true;
     try {
       await api('PUT', '/' + id, publicVideoState(), CFG.publicPresentations);
-      if (publicPresentation.id === id) $('presentation-share-status').textContent = 'Public sharing is live. Anyone with the link can follow; timing is approximate. Link expires after 12 hours.';
+      if (publicPresentation.id === id) $('presentation-share-status').textContent = 'Public sharing is live. Timing is approximate. Link expires ' + expiryText(publicPresentation.expiresAt) + '.';
     } catch (error) {
       if (publicPresentation.id === id) $('presentation-share-status').textContent = 'Public sharing interrupted: ' + error.message + ' Audience playback stops if updates are lost.';
     } finally {
@@ -2859,25 +2877,30 @@
     clearInterval(publicPresentation.timer);
     publicPresentation.timer = null;
     publicPresentation.id = null;
+    publicPresentation.creating = true;
     renderPublicSharing();
     try {
-      await api('DELETE', '/' + id, null, CFG.publicPresentations);
-      $('presentation-share-status').textContent = 'Public sharing stopped. Today’s link is offline until an admin starts another broadcast.';
+      const stopped = await api('POST', '/' + id + '/pause', {}, CFG.publicPresentations);
+      $('presentation-share-status').textContent = 'Public sharing stopped. The link stays available until ' + expiryText(stopped.expiresAt) + '.';
+      try { await refreshPublicLinks(stopped.id); }
+      catch (error) { $('presentation-share-status').textContent += ' Could not refresh links: ' + error.message; }
     } catch (error) {
-      $('presentation-share-status').textContent = 'Could not revoke public link: ' + error.message + ' Live updates have stopped; audience playback will stop within a few seconds. The link expires after 12 hours.';
-      toast('Could not revoke public presentation link: ' + error.message);
-    }
+      $('presentation-share-status').textContent = 'Could not stop sharing: ' + error.message + ' Live updates have stopped; audience playback will stop within a few seconds.';
+      toast('Could not stop public presentation: ' + error.message);
+    } finally { publicPresentation.creating = false; renderPublicSharing(); }
   }
 
   async function createPublicPresentation() {
     if (!canEdit || publicPresentation.id != null || publicPresentation.creating) return;
+    if (!$('presentation-valid-hours').reportValidity()) return;
+    const validHours = $('presentation-valid-hours').valueAsNumber;
     const source = practice;
     publicPresentation.creating = true;
     renderPublicSharing();
     try {
       let live;
       try {
-        live = await api('POST', '', publicVideoState(), CFG.publicPresentations);
+        live = await api('POST', '', { ...publicVideoState(), validHours }, CFG.publicPresentations);
       } catch (error) {
         if (error.status !== 409 || !Number.isInteger(error.data?.replaceId)) throw error;
         if (!window.confirm('Replace the public broadcast for ' + error.data.date
@@ -2885,7 +2908,7 @@
           $('presentation-share-status').textContent = 'Existing public broadcast kept. No changes made.';
           return;
         }
-        live = await api('POST', '', { ...publicVideoState(), replaceId: error.data.replaceId }, CFG.publicPresentations);
+        live = await api('POST', '', { ...publicVideoState(), validHours, replaceId: error.data.replaceId }, CFG.publicPresentations);
       }
       if (practice !== source) {
         await api('DELETE', '/' + live.id, null, CFG.publicPresentations);
@@ -2893,6 +2916,7 @@
         return;
       }
       publicPresentation.id = live.id;
+      publicPresentation.expiresAt = live.expiresAt;
       $('presentation-share-link').href = new URL(live.url, window.location.origin).href;
       $('presentation-share-status').textContent = 'Public live link created. Share the link with your audience; no login is needed.';
       publicPresentation.timer = setInterval(publishPublicPresentation, 750);
@@ -5530,6 +5554,52 @@
       $('presentation-audio').addEventListener('change', () => { applyPracticeSound(); sendPresentationState(); });
       $('presentation-open').addEventListener('click', openPresentation);
       $('presentation-share').addEventListener('click', createPublicPresentation);
+      $('presentation-saved-links').addEventListener('change', renderPublicSharing);
+      $('presentation-links-refresh').addEventListener('click', async () => {
+        try { await refreshPublicLinks(); $('presentation-share-status').textContent = 'Available links refreshed.'; }
+        catch (error) { $('presentation-share-status').textContent = 'Could not load links: ' + error.message; }
+      });
+      if (canEdit) refreshPublicLinks().catch(error => {
+        $('presentation-share-status').textContent = 'Could not load existing links: ' + error.message;
+      });
+      $('presentation-resume').addEventListener('click', async () => {
+        const id = Number($('presentation-saved-links').value), source = practice;
+        if (!id || publicPresentation.id != null || publicPresentation.creating) return;
+        if (!confirm('Resume this link? Any other conductor using it will be disconnected.')) return;
+        publicPresentation.creating = true;
+        renderPublicSharing();
+        try {
+          const live = await api('POST', '/' + id + '/resume', publicVideoState(), CFG.publicPresentations);
+          if (practice !== source) {
+            await api('POST', '/' + live.id + '/pause', {}, CFG.publicPresentations);
+            throw new Error('The practice video changed; sharing was stopped.');
+          }
+          publicPresentation.id = live.id;
+          publicPresentation.expiresAt = live.expiresAt;
+          $('presentation-share-link').href = new URL(live.url, window.location.origin).href;
+          $('presentation-share-status').textContent = 'Existing link resumed. Expires ' + expiryText(live.expiresAt) + '.';
+          publicPresentation.timer = setInterval(publishPublicPresentation, 750);
+        } catch (error) { $('presentation-share-status').textContent = 'Could not resume link: ' + error.message; }
+        finally { publicPresentation.creating = false; renderPublicSharing(); }
+      });
+      $('presentation-revoke').addEventListener('click', async () => {
+        const id = Number($('presentation-saved-links').value);
+        if (!id || publicPresentation.id != null || !confirm('Permanently revoke this audience link?')) return;
+        try {
+          await api('DELETE', '/' + id, null, CFG.publicPresentations);
+          await refreshPublicLinks();
+          $('presentation-share-status').textContent = 'Audience link revoked.';
+        } catch (error) { $('presentation-share-status').textContent = 'Could not revoke link: ' + error.message; }
+      });
+      $('presentation-share-expiry').addEventListener('click', async () => {
+        if (publicPresentation.id == null || !$('presentation-valid-hours').reportValidity()) return;
+        try {
+          const result = await api('PUT', '/' + publicPresentation.id + '/expiry',
+            { validHours: $('presentation-valid-hours').valueAsNumber }, CFG.publicPresentations);
+          publicPresentation.expiresAt = result.expiresAt;
+          $('presentation-share-status').textContent = 'Link validity updated. Expires ' + expiryText(result.expiresAt) + '.';
+        } catch (error) { $('presentation-share-status').textContent = 'Could not update link validity: ' + error.message; }
+      });
       $('btn-invite-track').addEventListener('click', async () => {
         if (!canEdit || !current?.isPublic || !isServerId(current.id)) return;
         const link = $('track-invite-link');

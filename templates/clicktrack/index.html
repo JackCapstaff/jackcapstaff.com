@@ -194,11 +194,22 @@
           <p id="practice-status" class="muted small" role="status"></p>
           <p id="presentation-status" class="muted small" role="status"></p>
           <div class="stage-tool-row public-sharing-admin">
+            <label>Link validity from now (hours, up to 720 / 30 days)
+              <input id="presentation-valid-hours" type="number" min="1" max="720" step="1" value="12">
+            </label>
             <button type="button" class="btn small" id="presentation-share" disabled>Create public live link</button>
             <button type="button" class="btn small" id="presentation-share-stop" hidden>Stop public sharing</button>
+            <button type="button" class="btn small" id="presentation-share-expiry" hidden>Update active link validity</button>
             <a id="presentation-share-link" target="_blank" rel="noopener noreferrer" hidden>Open public presentation</a>
             <button type="button" class="btn small" id="presentation-share-copy" hidden>Copy public link</button>
           </div>
+          <div class="stage-tool-row public-sharing-admin">
+            <label>Existing unexpired link <select id="presentation-saved-links"><option value="">No link selected</option></select></label>
+            <button type="button" class="btn small" id="presentation-links-refresh">Refresh links</button>
+            <button type="button" class="btn small" id="presentation-resume" disabled>Resume selected link</button>
+            <button type="button" class="btn small" id="presentation-revoke" disabled>Revoke selected link</button>
+          </div>
+          <p class="muted small public-sharing-admin">Stopping sharing leaves the link available for reuse until expiry; audience screens stay black until resumed. Refresh links after reopening this page. Resuming replaces any conductor currently using that link.</p>
           <div class="stage-tool-row public-sharing-admin">
             <label><span><input id="presentation-public-audio" type="checkbox"> Play film audio on audience devices</span></label>
             <label>Audience timing offset (seconds)

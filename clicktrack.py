@@ -2,7 +2,8 @@
 Performance Studio / programmable metronome.
 
 The canonical prefix is /live; /clicktrack remains a compatibility alias.
-New public broadcasts use /live/watch/YYYY-MM-DD/ (Europe/London date).
+New public broadcasts use /live/watch/YYYY-MM-DD/ (Europe/London date) and
+can be resumed at the same URL until expiry.
 Only admins can create or broadcast; readers need no login.
 
   /clicktrack/                    performance + editor page (login required)
@@ -69,7 +70,8 @@ def _api_login_required(view):
 @clicktrack_bp.before_request
 def restrict_track_editing():
     endpoint = (request.endpoint or "").rsplit(".", 1)[-1]
-    if endpoint in ("api_create_presentation", "api_publish_presentation") and current_user.is_authenticated and current_user.role != "admin":
+    if endpoint in ("api_create_presentation", "api_publish_presentation", "api_list_presentations",
+                    "api_resume_presentation", "api_pause_presentation", "api_presentation_expiry") and current_user.is_authenticated and current_user.role != "admin":
         return jsonify({"error": "Only administrators can create or broadcast public presentations."}), 403
     if not request.path.startswith(("/clicktrack/api/tracks", "/clicktrack/api/video-drafts", "/live/api/tracks", "/live/api/video-drafts")):
         return
@@ -300,6 +302,9 @@ def _public_video_state(data):
 @_api_login_required
 def api_create_presentation():
     data = _json_body()
+    hours = data.get("validHours", PRESENTATION_LIFETIME // 3600)
+    if type(hours) is not int or not 1 <= hours <= 720:
+        abort(400, description="Link validity must be a whole number of hours between 1 and 720.")
     state = _public_video_state(data)
     db, _ = _models()
     model = current_app.ClickTrackPresentation
@@ -317,9 +322,9 @@ def api_create_presentation():
     model.query.filter(model.expires_at <= now).delete(synchronize_session=False)
     if model.query.filter_by(user_id=current_user.id).count() >= 3:
         db.session.rollback()
-        abort(400, description="Stop an existing public presentation before creating another.")
+        abort(400, description="Revoke an existing public link before creating another.")
     live = model(user_id=current_user.id, token=date, state=state,
-                 updated_at=now, expires_at=now + PRESENTATION_LIFETIME)
+                 updated_at=now, expires_at=now + hours * 3600)
     db.session.add(live)
     try:
         db.session.commit()
@@ -333,8 +338,76 @@ def api_create_presentation():
             "replaceId": existing.id, "date": date,
         })), 409
     return _presentation_response(jsonify({
-        "id": live.id, "url": url_for("clicktrack.public_presentation", token=live.token),
+        "id": live.id, "url": url_for("clicktrack.public_presentation", token=live.token), "expiresAt": live.expires_at,
     })), 201
+
+
+@clicktrack_bp.get("/api/presentations")
+@_api_login_required
+def api_list_presentations():
+    model = current_app.ClickTrackPresentation
+    links = model.query.filter(model.user_id == current_user.id, model.expires_at > time.time()).order_by(model.expires_at.desc()).all()
+    return _presentation_response(jsonify({"links": [
+        {"id": live.id, "url": url_for("clicktrack.public_presentation", token=live.token),
+         "expiresAt": live.expires_at} for live in links
+    ]}))
+
+
+def _replace_presentation_session(live, state):
+    db, _ = _models()
+    model = current_app.ClickTrackPresentation
+    values = {"user_id": live.user_id, "token": live.token, "expires_at": live.expires_at,
+              "state": state, "updated_at": time.time()}
+    removed = model.query.filter_by(id=live.id, user_id=live.user_id).delete(synchronize_session=False)
+    if removed != 1:
+        db.session.rollback()
+        abort(409, description="This link was changed by another conductor. Refresh the link list.")
+    db.session.flush()
+    replacement = model(**values)
+    db.session.add(replacement)
+    try:
+        db.session.commit()
+    except IntegrityError:
+        db.session.rollback()
+        abort(409, description="This link was changed by another conductor. Refresh the link list.")
+    return replacement
+
+
+def _owned_unexpired_presentation(presentation_id):
+    live = current_app.ClickTrackPresentation.query.filter_by(id=presentation_id, user_id=current_user.id).first_or_404()
+    if live.expires_at <= time.time():
+        abort(410, description="This presentation link has expired. Create a new link.")
+    return live
+
+
+@clicktrack_bp.post("/api/presentations/<int:presentation_id>/resume")
+@_api_login_required
+def api_resume_presentation(presentation_id):
+    live = _owned_unexpired_presentation(presentation_id)
+    live = _replace_presentation_session(live, _public_video_state(_json_body()))
+    return _presentation_response(jsonify({"id": live.id, "url": url_for("clicktrack.public_presentation", token=live.token),
+                                          "expiresAt": live.expires_at}))
+
+
+@clicktrack_bp.post("/api/presentations/<int:presentation_id>/pause")
+@_api_login_required
+def api_pause_presentation(presentation_id):
+    live = _owned_unexpired_presentation(presentation_id)
+    live = _replace_presentation_session(live, {**live.state, "playing": False, "blank": True})
+    return _presentation_response(jsonify({"id": live.id, "url": url_for("clicktrack.public_presentation", token=live.token),
+                                          "expiresAt": live.expires_at}))
+
+
+@clicktrack_bp.put("/api/presentations/<int:presentation_id>/expiry")
+@_api_login_required
+def api_presentation_expiry(presentation_id):
+    live = _owned_unexpired_presentation(presentation_id)
+    hours = _json_body().get("validHours")
+    if type(hours) is not int or not 1 <= hours <= 720:
+        abort(400, description="Link validity must be a whole number of hours between 1 and 720.")
+    live.expires_at = time.time() + hours * 3600
+    current_app.db.session.commit()
+    return _presentation_response(jsonify({"expiresAt": live.expires_at}))
 
 
 @clicktrack_bp.route("/api/presentations/<int:presentation_id>", methods=["PUT", "DELETE"])

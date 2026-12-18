@@ -392,6 +392,60 @@ class ClickTrackStorageTests(unittest.TestCase):
         self.assertEqual(public.get(live["url"]).status_code, 404)
         self.assertEqual(public.get(live["url"] + "state").status_code, 404)
 
+    def test_reusable_public_link_duration_resume_and_permissions(self):
+        from unittest.mock import patch
+        import time
+        now = time.time()
+        self.client.post("/clicktrack/api/video-drafts", json={
+            "videoId": "abcdefghijk", "markers": [{"time": 0, "bar": "1", "num": "4", "den": "4", "unit": "auto", "shape": "steady"}],
+        })
+        state = {"videoId": "abcdefghijk", "time": 1, "playing": True, "blank": False}
+        for value in (0, -1, 721, 1.5, True, None, "72"):
+            self.assertEqual(self.client.post("/live/api/presentations", json={**state, "validHours": value}).status_code, 400)
+        public = self.app.test_client()
+        self.assertEqual(public.get("/live/api/presentations").status_code, 401)
+        with patch("clicktrack.time.time", return_value=now):
+            live = self.client.post("/live/api/presentations", json={**state, "validHours": 72}).json
+            self.assertEqual(live["expiresAt"], now + 72 * 3600)
+            self.assertEqual(self.client.get("/live/api/presentations").json["links"][0]["id"], live["id"])
+            with self.app.app_context():
+                viewer = self.models["User"](username="link-viewer", email="link-viewer@example.invalid",
+                                             password_hash="unused", role="viewer")
+                other = self.models["User"](username="link-admin", email="link-admin@example.invalid",
+                                            password_hash="unused", role="admin")
+                self.db.session.add_all([viewer, other])
+                self.db.session.commit()
+                viewer_id, other_id = viewer.id, other.id
+            for user_id, expected in ((viewer_id, 403), (other_id, 404)):
+                client = self.app.test_client()
+                with client.session_transaction() as session:
+                    session["_user_id"] = str(user_id)
+                    session["_fresh"] = True
+                self.assertEqual(client.post(f"/live/api/presentations/{live['id']}/pause", json={}).status_code, expected)
+                self.assertEqual(client.post(f"/live/api/presentations/{live['id']}/resume", json=state).status_code, expected)
+                self.assertEqual(client.put(f"/live/api/presentations/{live['id']}/expiry", json={"validHours": 72}).status_code, expected)
+                if expected == 403:
+                    self.assertEqual(client.get("/live/api/presentations").status_code, 403)
+                else:
+                    self.assertEqual(client.get("/live/api/presentations").json["links"], [])
+            self.assertEqual(self.client.put(f"/live/api/presentations/{live['id']}/expiry", json={"validHours": 721}).status_code, 400)
+            renewed = self.client.put(f"/live/api/presentations/{live['id']}/expiry", json={"validHours": 120})
+            self.assertEqual(renewed.json["expiresAt"], now + 120 * 3600)
+            stopped = self.client.post(f"/live/api/presentations/{live['id']}/pause", json={}).json
+            self.assertNotEqual(stopped["id"], live["id"])
+            self.assertEqual(self.client.put(f"/live/api/presentations/{live['id']}", json=state).status_code, 404)
+            self.assertTrue(public.get(live["url"] + "state").json["blank"])
+        with patch("clicktrack.time.time", return_value=now + 3 * 86400):
+            self.assertEqual(public.get(live["url"]).status_code, 200)
+            resumed = self.client.post(f"/live/api/presentations/{stopped['id']}/resume", json=state).json
+            self.assertEqual(resumed["url"], live["url"])
+            self.assertEqual(resumed["expiresAt"], now + 120 * 3600)
+            self.assertFalse(public.get(live["url"] + "state").json["blank"])
+            self.assertEqual(self.client.put(f"/live/api/presentations/{stopped['id']}", json=state).status_code, 404)
+        with patch("clicktrack.time.time", return_value=now + 120 * 3600):
+            self.assertEqual(public.get(live["url"]).status_code, 404)
+            self.assertEqual(self.client.post(f"/live/api/presentations/{resumed['id']}/resume", json=state).status_code, 410)
+
     def test_public_presentation_live_offset_only_changes_running_audience(self):
         from unittest.mock import patch
         import time
