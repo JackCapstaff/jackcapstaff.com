@@ -12,22 +12,23 @@
                 <form method="POST" enctype="multipart/form-data">
                     <div class="mb-3">
                         <label for="title" class="form-label">Title *</label>
-                        <input type="text" class="form-control" id="title" name="title" placeholder="Article title" required>
+                        <input type="text" class="form-control" id="title" name="title" placeholder="Article title" value="{{ request.form.get('title', '2026 – A Year in Music' if year_review else '') }}" required>
                     </div>
                     
                     <div class="mb-3">
                         <label for="subtitle" class="form-label">Subtitle</label>
-                        <input type="text" class="form-control" id="subtitle" name="subtitle" placeholder="Optional subtitle">
+                        <input type="text" class="form-control" id="subtitle" name="subtitle" placeholder="Optional subtitle" value="{{ request.form.get('subtitle', '') }}">
                     </div>
                     
                     <div class="mb-3">
                         <label for="excerpt" class="form-label">Excerpt</label>
-                        <textarea class="form-control" id="excerpt" name="excerpt" rows="2" placeholder="Short summary for listings"></textarea>
+                        <textarea class="form-control" id="excerpt" name="excerpt" rows="2" placeholder="Short summary for listings">{{ request.form.get('excerpt', '') }}</textarea>
                     </div>
                     
                     <div class="mb-3">
                         <label for="content" class="form-label">Content *</label>
-                        <textarea class="form-control" id="content" name="content" placeholder="Article content (HTML allowed)" required></textarea>
+                        <textarea class="form-control" id="content" name="content" placeholder="Article content (HTML allowed)" required>{{ request.form.get('content', '<h2>Concerts and performances</h2><p></p><h2>Creative projects</h2><p></p><h2>Looking ahead</h2><p></p>' if year_review else '') }}</textarea>
+                        {% if year_review %}<small class="text-muted">Add and review your own text and photography before publishing. This template does not create an article until saved.</small>{% endif %}
                     </div>
                     
                     <div class="mb-3">

@@ -1,6 +1,65 @@
 # jackcapstaff.com
 Website
 
+## Public website relaunch
+
+The homepage links to the current conducting, music, printing and media pages.
+The existing `/publishing` calculator now has a service introduction and links
+to the music shop and enquiries. It still uses the existing quotation and
+checkout routes. Uploaded PDFs are used to calculate quotes, not retained as
+print-ready files; arrange file delivery and fulfilment separately.
+The public concert page at `/concerts` lists only upcoming **published** events
+managed under **Admin → Events**; it does not read or publish rehearsal
+schedules. Existing `/Schedule` links continue to open the rehearsal calendar.
+Confirm event details and publication status before publishing a concert.
+
+Edit biography and media through **Admin → Page Content**, and news through
+**Admin → News**. The news list offers a **2026 Year in Music template**:
+it pre-fills an editable outline, not a published article. Add approved copy and
+images before publishing. Draft news is available only to signed-in editors and
+administrators; changing an article title preserves its existing URL.
+
+Conducting enquiries can be started from the biography; the contact form records
+the selected enquiry type in the message. These changes do not modify
+Performance Studio or its viewer URLs. No database migration is needed for this
+increment. Validate the site and existing integrations on a separate staging
+instance with test data before deploying.
+
+Approved biography and portfolio copy is prepared in `phase1_content.py` but is
+not imported automatically. After backing up the target database, on a separate
+staging instance preview it with
+`flask --app app prepare-relaunch-content --author-id ID`. An existing editor or
+administrator ID is required. Starting the app also runs its existing startup
+schema checks, even for a preview, so use a separate staging database. Review
+the listed biography blocks and back up
+their publication states; add `--apply` only when ready. The import unpublishes
+those blocks without deleting them and creates new editable published blocks in
+one database transaction. To undo, unpublish the new blocks and restore the
+previously published blocks using Admin → Page Content. The command refuses to
+overwrite existing relaunch blocks, so a repeat cannot erase later edits. No
+production import or deployment should happen without approval.
+
+## Bitesize Box Office
+
+The public `/bitesize/` showcase lists published productions with individual
+shareable pages. Editors and administrators manage them from **Admin →
+Bitesize Productions**, including the category, synopsis, optional technical
+details, approved artwork URL, YouTube video and publication status. New
+productions start as drafts. Use the existing contact form for booking enquiries
+and custom ideas. A product link is shown only when explicitly selected in the
+production editor and the product is published with an available format; check
+licensing and availability before linking it. This does not implement hire or
+grant rights.
+
+Initial copy is prepared separately in `bitesize_content.py`. On a backed-up,
+separate staging database, preview it with
+`flask --app app prepare-bitesize-content --author-id ID`; adding `--apply`
+imports the named productions as published. The command refuses to overwrite
+existing production URL names and uses placeholder artwork. Confirm the copy,
+production availability and licensing in staging before production import or
+deployment. Running any Flask CLI command also performs the app's existing
+startup schema checks.
+
 ## Performance Studio home
 
 The site's single **Performance Studio** navigation link opens `/live/home/`.

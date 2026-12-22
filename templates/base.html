@@ -8,8 +8,10 @@
 	<head>
 		<title>{% block page_title %}Jack Capstaff{% endblock %}</title>
 		<meta charset="utf-8" />
-		<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no" />
+		<meta name="viewport" content="width=device-width, initial-scale=1" />
+		{% block seo %}{% endblock %}
 		<link rel="stylesheet" href="/assets/css/main.css" />
+		<link rel="stylesheet" href="/assets/css/relaunch.css" />
 		<noscript><link rel="stylesheet" href="/assets/css/noscript.css" /></noscript>
 		<link rel="stylesheet" href="/assets/css/scrolling.css">
 		<script src="/assets/js/scrolling.js" defer></script>
@@ -36,10 +38,12 @@
 							<div id="menu">
 								<ul>
 									<li><a href="{{ url_for('index') }}">Home</a></li>
-									<li><a href="{{ url_for('biography') }}">Biography</a></li>
-									<li><a href="{{ url_for('schedule') }}">Schedule</a></li>
-									<li><a href="{{ url_for('shop.shop_index') }}">Shop</a></li>
-									<li><a href="{{ url_for('publishing') }}">Publishing</a></li>
+									<li><a href="{{ url_for('biography') }}">Conducting &amp; Biography</a></li>
+									<li><a href="{{ url_for('concerts') }}">Public Concerts</a></li>
+									<li><a href="{{ url_for('schedule') }}">Rehearsal Schedule</a></li>
+									<li><a href="{{ url_for('shop.shop_index') }}">Music Shop</a></li>
+									<li><a href="{{ url_for('publishing') }}">Music Printing</a></li>
+									<li><a href="{{ url_for('bitesize.index') }}">Bitesize Box Office</a></li>
 									<li><a href="{{ url_for('media') }}">Media</a></li>
 									<li><a href="{{ url_for('news') }}">News</a></li>
 									{% if current_user.is_authenticated %}

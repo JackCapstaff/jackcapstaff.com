@@ -12,6 +12,7 @@ from email.message import EmailMessage
 from urllib.parse import parse_qs, urljoin, urlparse
 import uuid
 import secrets
+import click
 
 import requests
 
@@ -745,8 +746,48 @@ app.send_publishing_order_admin_email = _send_publishing_order_admin_email
 from admin import admin_bp
 app.register_blueprint(admin_bp)
 
+@app.cli.command("prepare-relaunch-content")
+@click.option("--author-id", required=True, type=int, help="Existing editor or administrator user ID.")
+@click.option("--apply", is_flag=True, help="Apply the import; without this option only preview changes.")
+def prepare_relaunch_content(author_id, apply):
+    """Preview or import approved relaunch content into the current database."""
+    from phase1_content import CONTENT, prepare_import
+
+    author = db.session.get(User, author_id)
+    if not author or not author.is_editor():
+        raise click.ClickException("Author must be an existing editor or administrator.")
+    try:
+        existing = prepare_import(db, PageContent, author, apply=apply)
+    except ValueError as error:
+        raise click.ClickException(str(error)) from error
+    click.echo("Existing published biography blocks to unpublish: " + (
+        ", ".join(f"{block.id}:{block.section}" for block in existing) or "none"
+    ))
+    click.echo("New published blocks: " + ", ".join(f"{item['page']}/{item['section']}" for item in CONTENT))
+    click.echo("Imported. Previous blocks remain in Admin → Page Content." if apply else "Preview only; no content blocks changed.")
+
 from shop import shop_bp
 app.register_blueprint(shop_bp)
+
+from bitesize import bitesize_bp
+app.register_blueprint(bitesize_bp)
+
+@app.cli.command("prepare-bitesize-content")
+@click.option("--author-id", required=True, type=int, help="Existing editor or administrator user ID.")
+@click.option("--apply", is_flag=True, help="Apply import; otherwise preview only.")
+def prepare_bitesize_content(author_id, apply):
+    """Preview or import initial Bitesize productions into the current database."""
+    from bitesize_content import PRODUCTIONS, prepare_import
+
+    author = db.session.get(User, author_id)
+    if not author or not author.is_editor():
+        raise click.ClickException("Author must be an existing editor or administrator.")
+    try:
+        prepare_import(db, PageContent, author, apply=apply)
+    except ValueError as error:
+        raise click.ClickException(str(error)) from error
+    click.echo("Productions: " + ", ".join(title for _, title, _, _ in PRODUCTIONS))
+    click.echo("Imported as published productions." if apply else "Preview only; no content blocks changed.")
 
 from recipes import recipes_bp
 app.register_blueprint(recipes_bp)
@@ -855,6 +896,8 @@ def normalize_youtube_embed_url(raw_url):
         return None
 
     return f'https://www.youtube.com/embed/{video_id}'
+
+app.normalize_youtube_embed_url = normalize_youtube_embed_url
 
 
 def infer_media_playlist_name(block):
@@ -1409,6 +1452,14 @@ def schedule():
                          rehearsal_schedule_url=public_calendar_url)
 
 
+@app.route('/concerts')
+def concerts():
+    upcoming_events = Event.query.filter_by(published=True).filter(
+        Event.event_date >= datetime.utcnow()
+    ).order_by(Event.event_date).all()
+    return render_template('concerts.html', upcoming_events=upcoming_events)
+
+
 @app.route('/Media')
 @app.route('/Media.html')
 def media():
@@ -1707,7 +1758,10 @@ def news():
 
 @app.route('/news/<slug>')
 def news_detail(slug):
-    news_item = NewsItem.query.filter_by(slug=slug).first_or_404()
+    query = NewsItem.query.filter_by(slug=slug)
+    if not current_user.is_authenticated or not current_user.is_editor():
+        query = query.filter_by(published=True)
+    news_item = query.first_or_404()
     return render_template('news_detail.html', news_item=news_item)
 
 
@@ -1718,6 +1772,8 @@ def sitemap_xml():
     static_urls = [
         {'loc': url_for('index', _external=True), 'lastmod': today, 'changefreq': 'daily', 'priority': '1.0'},
         {'loc': url_for('biography', _external=True), 'lastmod': today, 'changefreq': 'monthly', 'priority': '0.7'},
+        {'loc': url_for('concerts', _external=True), 'lastmod': today, 'changefreq': 'weekly', 'priority': '0.8'},
+        {'loc': url_for('bitesize.index', _external=True), 'lastmod': today, 'changefreq': 'weekly', 'priority': '0.7'},
         {'loc': url_for('schedule', _external=True), 'lastmod': today, 'changefreq': 'weekly', 'priority': '0.8'},
         {'loc': url_for('shop.shop_index', _external=True), 'lastmod': today, 'changefreq': 'weekly', 'priority': '0.9'},
         {'loc': url_for('publishing', _external=True), 'lastmod': today, 'changefreq': 'weekly', 'priority': '0.8'},
@@ -1737,6 +1793,14 @@ def sitemap_xml():
             'lastmod': lastmod,
             'changefreq': 'monthly',
             'priority': '0.8',
+        })
+
+    for item in PageContent.query.filter_by(page="bitesize-production", published=True).all():
+        urls.append({
+            'loc': url_for('bitesize.production', slug=item.section, _external=True),
+            'lastmod': (item.updated_at or item.created_at).date().isoformat(),
+            'changefreq': 'monthly',
+            'priority': '0.7',
         })
 
     xml_parts = [
@@ -1783,6 +1847,14 @@ def robots_txt():
 @app.route('/Contact')
 @app.route('/Contact.html', methods=['GET', 'POST'])
 def contact():
+    enquiry_types = {
+        'conducting': 'Conducting, workshops or consultancy',
+        'bitesize': 'Bitesize Box Office or creative production',
+        'performance': 'Performance or booking',
+        'music': 'Music or printing',
+        'other': 'Other',
+    }
+
     def _prepare_contact_form_context():
         token = uuid.uuid4().hex
         rendered_at = int(datetime.now(timezone.utc).timestamp())
@@ -1791,12 +1863,15 @@ def contact():
         return {
             'contact_form_token': token,
             'contact_rendered_at': rendered_at,
+            'enquiry_types': enquiry_types,
+            'selected_enquiry': request.form.get('enquiry', '') if request.method == 'POST' else request.args.get('enquiry', ''),
         }
 
     if request.method == 'POST':
         name = request.form.get('demo-name', '').strip()
         email = request.form.get('demo-email', '').strip()
         message = request.form.get('demo-message', '').strip()
+        enquiry = request.form.get('enquiry', '')
         send_copy = request.form.get('demo-copy') == 'on'
 
         # Lightweight bot checks: hidden honeypot + timing/token validation.
@@ -1829,10 +1904,12 @@ def contact():
             flash('Your message has been sent successfully.', 'success')
             return redirect(url_for('contact'))
 
-        if not name or not email or not message:
+        if not name or not email or not message or (enquiry and enquiry not in enquiry_types):
             flash('Please complete the contact form.', 'warning')
             return render_template('Contact.html', **_prepare_contact_form_context())
 
+        if enquiry:
+            message = f"Enquiry: {enquiry_types[enquiry]}\n\n{message}"
         db.session.add(ContactMessage(name=name, email=email, message=message))
         db.session.commit()
 

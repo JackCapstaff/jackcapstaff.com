@@ -1,0 +1,13 @@
+{% extends "admin/base.html" %}
+{% block page_title %}<h2 class="page-title">Bitesize productions</h2>{% endblock %}
+{% block content %}
+<p>Manage public productions, artwork, video, descriptions and links to available shop products.</p>
+<p><a class="btn btn-primary" href="{{ url_for('bitesize.edit') }}">Add production</a> <a class="btn btn-outline-secondary" href="{{ url_for('bitesize.index') }}">View showcase</a></p>
+<div class="card"><div class="table-responsive"><table class="table">
+    <thead><tr><th>Title</th><th>Category</th><th>Status</th><th>Action</th></tr></thead>
+    <tbody>{% for block, data in productions %}
+    <tr><td>{{ block.title }}</td><td>{{ categories[data.category] }}</td><td>{{ 'Published' if block.published else 'Draft' }}</td>
+        <td><a href="{{ url_for('bitesize.edit', block_id=block.id) }}">Edit</a>{% if block.published %} · <a href="{{ url_for('bitesize.production', slug=block.section) }}">View</a>{% endif %}</td></tr>
+    {% else %}<tr><td colspan="4">No productions yet.</td></tr>{% endfor %}</tbody>
+</table></div></div>
+{% endblock %}

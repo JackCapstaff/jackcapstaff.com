@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+
+{% block page_title %}Public Concerts - Jack Capstaff{% endblock %}
+{% block seo %}
+    <meta name="description" content="Upcoming public concerts and performances with Jack Capstaff.">
+    <link rel="canonical" href="https://www.jackcapstaff.com/concerts">
+    <meta property="og:title" content="Public Concerts | Jack Capstaff">
+    <meta property="og:description" content="Upcoming public concerts and performances with Jack Capstaff.">
+    <meta property="og:url" content="https://www.jackcapstaff.com/concerts">
+    <meta property="og:type" content="website">
+    <meta property="og:image" content="https://www.jackcapstaff.com/images/Conducting-large.jpg">
+{% endblock %}
+
+{% block main_content %}
+<article id="main">
+    <header>
+        <h1>Public Concerts</h1>
+        <p>Upcoming performances</p>
+    </header>
+    <section class="wrapper style5">
+        <div class="inner">
+            {% if upcoming_events %}
+            <div class="concert-list">
+                {% for event in upcoming_events %}
+                <article class="concert-item">
+                    {% if event.featured_image %}<img src="{{ media_url(event.featured_image) }}" alt="" loading="lazy">{% endif %}
+                    <h2>{{ event.title }}</h2>
+                    <p><time datetime="{{ event.event_date.isoformat() }}">{{ event.event_date.strftime('%d %B %Y, %H:%M') }}</time>{% if event.location %} &middot; {{ event.location }}{% endif %}</p>
+                    {% if event.description %}<p>{{ event.description }}</p>{% endif %}
+                    {% if event.tickets_url %}<a class="button" href="{{ event.tickets_url }}" target="_blank" rel="noopener noreferrer">Get tickets (opens in a new tab)</a>{% endif %}
+                </article>
+                {% endfor %}
+            </div>
+            {% else %}
+            <p>There are no upcoming public concerts listed at the moment. Please check back soon.</p>
+            {% endif %}
+            <p><a href="{{ url_for('contact') }}">Enquire about a performance</a></p>
+        </div>
+    </section>
+</article>
+{% endblock %}

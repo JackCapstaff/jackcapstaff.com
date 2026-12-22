@@ -147,6 +147,9 @@
         <a href="{{ url_for('admin.manage_pages') }}" class="{% if 'page' in request.endpoint %}active{% endif %}">
             <i class="bi bi-file-text"></i> Page Content
         </a>
+        <a href="{{ url_for('bitesize.manage') }}" class="{% if request.blueprint == 'bitesize' %}active{% endif %}">
+            <i class="bi bi-music-note-list"></i> Bitesize Productions
+        </a>
         <a href="{{ url_for('shop.admin_products_list') }}" class="{% if 'admin_products' in request.endpoint %}active{% endif %}">
             <i class="bi bi-cart3"></i> Shop Products
         </a>

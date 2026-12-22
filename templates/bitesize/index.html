@@ -1,0 +1,53 @@
+{% extends "base.html" %}
+{% block page_title %}Bitesize Box Office - Jack Capstaff{% endblock %}
+{% block seo %}
+<meta name="description" content="Explore Bitesize Box Office productions combining live music and creative storytelling.">
+<link rel="canonical" href="https://www.jackcapstaff.com{{ url_for('bitesize.index') }}">
+<meta property="og:title" content="Bitesize Box Office | Jack Capstaff">
+<meta property="og:description" content="Creative concert productions combining music and storytelling.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://www.jackcapstaff.com{{ url_for('bitesize.index') }}">
+<meta property="og:image" content="https://www.jackcapstaff.com/images/Stage-large.jpg">
+{% endblock %}
+{% block main_content %}
+<article id="main">
+    <header>
+        <h1>Bitesize Box Office</h1>
+        <p>Music, storytelling and imagination on the concert stage.</p>
+        <ul class="actions special publishing-hero-actions">
+            <li><a href="{{ url_for('contact', enquiry='bitesize') }}" class="button primary">Discuss a production</a></li>
+            <li><a href="#productions" class="button">Explore productions</a></li>
+        </ul>
+    </header>
+    <section class="wrapper style5" id="productions">
+        <div class="inner">
+            <h2>Explore the productions</h2>
+            <p>Discover concert ideas across ballet, Broadway and classics. Contact us to discuss options, technical requirements and availability, including potential full production delivery with Jack and Charlotte Capstaff.</p>
+            {% if current_user.is_authenticated and current_user.is_editor() %}
+            <p><a class="button small" href="{{ url_for('bitesize.manage') }}">Manage productions</a></p>
+            {% endif %}
+            {% for key, label in categories.items() %}
+                {% set group = productions|selectattr('1.category', 'equalto', key)|list %}
+                {% if group %}
+                <h3>{{ label }}</h3>
+                <div class="relaunch-grid">
+                    {% for block, data in group %}
+                    <a class="relaunch-card" href="{{ url_for('bitesize.production', slug=block.section) }}">
+                        {% if block.image_url %}<img src="{{ media_url(block.image_url) }}" alt="" loading="lazy">
+                        {% else %}<span class="bitesize-placeholder" aria-hidden="true">{{ label }}</span>{% endif %}
+                        <span><strong>{{ block.title }}</strong><small>{{ data.synopsis|truncate(140, true) }}</small></span>
+                    </a>
+                    {% endfor %}
+                </div>
+                {% endif %}
+            {% endfor %}
+            {% if not productions %}<p>Production details are being prepared. Please get in touch to discuss an idea.</p>{% endif %}
+            <div class="bitesize-idea">
+                <h2>Got an idea?</h2>
+                <p>Have a story, theme or concert concept in mind? Let’s explore what we can create together.</p>
+                <a class="button primary" href="{{ url_for('contact', enquiry='bitesize') }}">Contact Jack</a>
+            </div>
+        </div>
+    </section>
+</article>
+{% endblock %}

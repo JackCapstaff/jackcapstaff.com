@@ -1,6 +1,15 @@
 {% extends "base.html" %}
 
 {% block page_title %}Jack Capstaff - Biography{% endblock %}
+{% block seo %}
+	<meta name="description" content="Discover Jack Capstaff's conducting, composition and creative work, and enquire about guest conducting and workshops.">
+	<link rel="canonical" href="https://www.jackcapstaff.com/Biography">
+	<meta property="og:title" content="Conducting &amp; Biography | Jack Capstaff">
+	<meta property="og:description" content="Conducting, composition and creative work by Jack Capstaff.">
+	<meta property="og:url" content="https://www.jackcapstaff.com/Biography">
+	<meta property="og:type" content="website">
+	<meta property="og:image" content="https://www.jackcapstaff.com/images/Conducting-large.jpg">
+{% endblock %}
 
 {% block main_content %}
 	<!-- Main -->
@@ -77,5 +86,15 @@
 				</div>
 			</section>
 		{% endif %}
+		<section class="wrapper style5">
+			<div class="inner">
+				<h3>Work with Jack</h3>
+				<p>For guest conducting, workshops, consultancy and other enquiries, please get in touch.</p>
+				<ul class="actions">
+					<li><a class="button primary" href="{{ url_for('contact', enquiry='conducting') }}">Conducting enquiries</a></li>
+					<li><a class="button" href="{{ url_for('media') }}">View performances</a></li>
+				</ul>
+			</div>
+		</section>
 	</article>
 {% endblock %}

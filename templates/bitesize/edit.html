@@ -1,0 +1,39 @@
+{% extends "admin/base.html" %}
+{% block page_title %}<h2 class="page-title">{{ 'Edit' if block else 'Add' }} Bitesize production</h2>{% endblock %}
+{% block content %}
+<div class="card"><div class="card-body">
+<form method="post">
+    <input type="hidden" name="form_token" value="{{ form_token }}">
+    <div class="mb-3"><label class="form-label" for="title">Title</label>
+        <input class="form-control" id="title" name="title" maxlength="255" required value="{{ values.get('title', '') if values else (block.title if block else '') }}"></div>
+    <div class="mb-3"><label class="form-label" for="slug">URL name</label>
+        <input class="form-control" id="slug" name="slug" maxlength="100" pattern="[a-z0-9]+(-[a-z0-9]+)*" required {% if block %}readonly{% endif %} value="{{ block.section if block else (values.get('slug', '') if values else '') }}">
+        <small>Lowercase letters, numbers and hyphens. The URL cannot be changed after creation.</small></div>
+    <div class="mb-3"><label class="form-label" for="category">Category</label>
+        <select class="form-select" id="category" name="category" required><option value="">Choose category</option>
+        {% for key, label in categories.items() %}<option value="{{ key }}" {% if data.category == key %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></div>
+    {% for key, label in [('synopsis', 'Synopsis (required)'), ('duration', 'Duration'), ('instrumentation', 'Instrumentation'), ('difficulty', 'Difficulty'), ('editions', 'Editions and packages'), ('requirements', 'Narration, animation and technical requirements')] %}
+    <div class="mb-3"><label class="form-label" for="{{ key }}">{{ label }}</label>
+        <textarea class="form-control" id="{{ key }}" name="{{ key }}" maxlength="10000" rows="3" {% if key == 'synopsis' %}required{% endif %}>{{ data[key] }}</textarea></div>
+    {% endfor %}
+    <div class="mb-3"><label class="form-label" for="image_url">Approved artwork URL or local path</label>
+        <input class="form-control" id="image_url" name="image_url" maxlength="512" value="{{ values.get('image_url', '') if values else (block.image_url or '' if block else '') }}">
+        <small>HTTPS, /images/ or /assets/ paths. Leave empty for a placeholder.</small></div>
+    <div class="mb-3"><label class="form-label" for="youtube_url">YouTube video URL</label>
+        <input class="form-control" id="youtube_url" name="youtube_url" maxlength="512" value="{{ values.get('youtube_url', '') if values else (block.youtube_embed_url or '' if block else '') }}"></div>
+    <fieldset class="mb-3"><legend class="fs-6">Confirmed available shop products</legend>
+        <p>Only link products you have permission to sell for this production. Previously linked unavailable products remain selected but are hidden publicly; uncheck them to remove the link.</p>
+        {% for product in products %}
+        <div class="form-check"><input class="form-check-input" type="checkbox" id="product-{{ product.id }}" name="products" value="{{ product.id }}" {% if product.id in data.product_ids %}checked{% endif %}>
+            <label class="form-check-label" for="product-{{ product.id }}">{{ product.title }}{% if not product.published or not (product.has_pdf or product.has_print) %} (unavailable){% endif %}</label></div>
+        {% else %}<p>No published shop products.</p>{% endfor %}
+    </fieldset>
+    <div class="mb-3"><label class="form-label" for="order">Display order</label>
+        <input class="form-control" type="number" min="0" max="100000" id="order" name="order" value="{{ values.get('order', '0') if values else (block.order if block else 0) }}"></div>
+    <div class="form-check mb-3"><input class="form-check-input" type="checkbox" id="published" name="published" {% if values and values.get('published') or not values and block and block.published %}checked{% endif %}>
+        <label class="form-check-label" for="published">Publish this production</label></div>
+    <button class="btn btn-primary" type="submit">Save production</button>
+    <a class="btn btn-secondary" href="{{ url_for('bitesize.manage') }}">Cancel</a>
+</form>
+</div></div>
+{% endblock %}

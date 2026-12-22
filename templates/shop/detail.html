@@ -1,6 +1,22 @@
 {% extends "base.html" %}
 
 {% block page_title %}{{ product.title }} - Shop{% endblock %}
+{% block seo %}
+    {% set description = (product.description or product.subtitle or product.title)|striptags|truncate(160, true) %}
+    {% set canonical = 'https://www.jackcapstaff.com' ~ url_for('shop.shop_product_detail', slug=product.slug) %}
+    <meta name="description" content="{{ description }}">
+    <link rel="canonical" href="{{ canonical }}">
+    <meta property="og:title" content="{{ product.title }} | Jack Capstaff">
+    <meta property="og:description" content="{{ description }}">
+    <meta property="og:url" content="{{ canonical }}">
+    <meta property="og:type" content="product">
+    {% if product.cover_image_url %}
+    {% set image = media_url(product.cover_image_url) %}
+    <meta property="og:image" content="{{ image if image.startswith('https://') else 'https://www.jackcapstaff.com' ~ image if image.startswith('/') and not image.startswith('//') else 'https://www.jackcapstaff.com/images/Conducting-large.jpg' }}">
+    {% else %}
+    <meta property="og:image" content="https://www.jackcapstaff.com/images/Conducting-large.jpg">
+    {% endif %}
+{% endblock %}
 
 {% block extra_head %}
 {{ super() }}

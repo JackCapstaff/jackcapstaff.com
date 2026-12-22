@@ -1,6 +1,10 @@
 {% extends "base.html" %}
 
 {% block page_title %}Jack Capstaff - News{% endblock %}
+{% block seo %}
+	<meta name="description" content="News, concert announcements and project updates from Jack Capstaff.">
+	<link rel="canonical" href="https://www.jackcapstaff.com/News{% if news_items.page > 1 %}?page={{ news_items.page }}{% endif %}">
+{% endblock %}
 
 {% block main_content %}
 	<!-- Main -->

@@ -1,6 +1,10 @@
 {% extends "base.html" %}
 
 {% block page_title %}Jack Capstaff - Contact{% endblock %}
+{% block seo %}
+	<meta name="description" content="Contact Jack Capstaff about conducting, workshops, performances, music and printing.">
+	<link rel="canonical" href="https://www.jackcapstaff.com/contact">
+{% endblock %}
 
 {% block main_content %}
 	<!-- Main -->
@@ -21,17 +25,26 @@
 						<input type="text" name="website" id="website" tabindex="-1" autocomplete="off" />
 					</div>
 					<div class="fields">
+						<div class="field">
+							<label for="enquiry">Enquiry type (optional)</label>
+							<select id="enquiry" name="enquiry">
+								<option value="">Choose an enquiry type</option>
+								{% for value, label in enquiry_types.items() %}
+								<option value="{{ value }}"{% if selected_enquiry == value %} selected{% endif %}>{{ label }}</option>
+								{% endfor %}
+							</select>
+						</div>
 						<div class="field half">
 							<label for="demo-name">Name</label>
-							<input type="text" name="demo-name" id="demo-name" placeholder="Name" required />
+							<input type="text" name="demo-name" id="demo-name" placeholder="Name" value="{{ request.form.get('demo-name', '') }}" required />
 						</div>
 						<div class="field half">
 							<label for="demo-email">Email</label>
-							<input type="email" name="demo-email" id="demo-email" placeholder="Email" required />
+							<input type="email" name="demo-email" id="demo-email" placeholder="Email" value="{{ request.form.get('demo-email', '') }}" required />
 						</div>
 						<div class="field">
 							<label for="demo-message">Message</label>
-							<textarea name="demo-message" id="demo-message" placeholder="Enter your message" rows="6" required></textarea>
+							<textarea name="demo-message" id="demo-message" placeholder="Enter your message" rows="6" required>{{ request.form.get('demo-message', '') if request.method == 'POST' else ('I would like to enquire about ' ~ request.args.get('production', '') ~ '.' if request.args.get('enquiry') == 'bitesize' and request.args.get('production') else '') }}</textarea>
 						</div>
 						<div class="field">
 							<input type="checkbox" id="demo-copy" name="demo-copy" />

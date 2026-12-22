@@ -1,22 +1,67 @@
 {% extends "base.html" %}
 
-{% block page_title %}Publishing - Quote Calculator{% endblock %}
+{% block page_title %}Music Printing &amp; Publishing Services - Jack Capstaff{% endblock %}
+{% block seo %}
+    <meta name="description" content="Music printing for scores and parts. Upload your PDFs, choose print and binding options, and get a live quotation.">
+    <link rel="canonical" href="https://www.jackcapstaff.com/publishing">
+    <meta property="og:title" content="Music Printing | Jack Capstaff">
+    <meta property="og:description" content="Get a quotation for music printing.">
+    <meta property="og:url" content="https://www.jackcapstaff.com/publishing">
+    <meta property="og:type" content="website">
+    <meta property="og:image" content="https://www.jackcapstaff.com/images/Conducting-large.jpg">
+{% endblock %}
 
 {% block main_content %}
 <article id="main">
     <header>
-        <h2>Publishing & Print Quotes</h2>
-        <p>Upload your PDFs, adjust each line in place, and watch the quote update live.</p>
+        <h1>Music printing for scores and parts</h1>
+        <p>Bring your music from PDF to the rehearsal stand.</p>
+        <ul class="actions special publishing-hero-actions">
+            <li><a class="button primary" href="#quote-workspace">Get a printing quote</a></li>
+            <li><a class="button" href="{{ url_for('contact', enquiry='music') }}">Discuss your project</a></li>
+        </ul>
     </header>
+
+    <section class="wrapper style5" aria-labelledby="printing-services-heading">
+        <div class="inner">
+            <h2 id="printing-services-heading">Printing designed around your music</h2>
+            <p>Whether you need a single score or a set of parts, build a quotation around the files and quantities you need. Adjust each item separately and see the price update as you go.</p>
+            <div class="publishing-store-grid">
+                <article class="publishing-store-card">
+                    <h3>Scores &amp; parts</h3>
+                    <p>Upload multiple PDFs together and choose a quantity and print settings for each file.</p>
+                </article>
+                <article class="publishing-store-card">
+                    <h3>Print &amp; finishing</h3>
+                    <p>Choose A4 or A3, single-sided, double-sided or booklet printing, plus binding and acetate options.</p>
+                </article>
+                <article class="publishing-store-card">
+                    <h3>Quotes to suit you</h3>
+                    <p>Review the live breakdown, export or email your quote, and sign in to save it for later.</p>
+                </article>
+            </div>
+            <h2>How it works</h2>
+            <ol>
+                <li><strong>Upload</strong> the PDF scores and parts you want quoted.</li>
+                <li><strong>Choose</strong> quantities, print format and finishing for each file.</li>
+                <li><strong>Review</strong> the calculated quote; save it, export it or continue to payment if available.</li>
+            </ol>
+            <p>The calculator uses your PDFs to prepare the quotation; it does not retain the uploaded files for printing. Please <a href="{{ url_for('contact', enquiry='music') }}">contact us</a> to arrange delivery of the files and confirm fulfilment before paying.</p>
+            <p>Looking for music to perform? <a href="{{ url_for('shop.shop_index') }}">Explore the music shop</a>.</p>
+            <a class="button primary" href="#quote-workspace">Start your quote</a>
+        </div>
+    </section>
 
     <section class="wrapper style5">
         <div class="inner">
             <style>
                 .publishing-shell {
                     display: grid;
+                    grid-template-columns: minmax(0, 1fr);
                     gap: 1.5rem;
                 }
                 .publishing-panel {
+                    min-width: 0;
                     background: #fbfbf8;
                     border: 1px solid rgba(0, 0, 0, 0.08);
                     border-radius: 18px;
@@ -152,7 +197,7 @@
                 <form id="publishing-form" method="POST" enctype="multipart/form-data" class="publishing-panel">
                     <div class="publishing-toolbar">
                         <div>
-                            <h3 style="margin-bottom:0.25rem;">Quote Workspace</h3>
+                            <h2 id="quote-workspace" tabindex="-1" style="margin-bottom:0.25rem;">Your printing quote</h2>
                             <div class="publishing-note">Each uploaded PDF gets its own editable line. Totals refresh automatically.</div>
                         </div>
                         <div id="publishing-status" class="publishing-status">Waiting for files</div>

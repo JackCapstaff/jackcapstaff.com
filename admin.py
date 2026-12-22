@@ -8,8 +8,9 @@ from functools import wraps
 import re
 import os
 
-from flask import Blueprint, current_app, flash, jsonify, redirect, render_template, request, url_for
+from flask import Blueprint, abort, current_app, flash, jsonify, redirect, render_template, request, url_for
 from flask_login import current_user, login_required
+from bitesize import PAGE as BITESIZE_PAGE
 
 admin_bp = Blueprint("admin", __name__, url_prefix="/admin")
 
@@ -121,13 +122,14 @@ def news_list():
 def create_news():
     db, _, NewsItem, _, _, _ = _models()
     upload_image = getattr(current_app, "upload_media_image", None)
+    year_review = request.args.get("template") == "year-in-music-2026"
 
     if request.method == "POST":
         title = (request.form.get("title") or "").strip()
         content = (request.form.get("content") or "").strip()
         if not title or not content:
             flash("Title and content are required.", "warning")
-            return render_template("admin/news/create.html")
+            return render_template("admin/news/create.html", year_review=year_review)
 
         slug = _slugify(title)
         existing = NewsItem.query.filter_by(slug=slug).first()
@@ -156,7 +158,7 @@ def create_news():
         flash("News article created.", "success")
         return redirect(url_for("admin.manage_news"))
 
-    return render_template("admin/news/create.html")
+    return render_template("admin/news/create.html", year_review=year_review)
 
 
 @admin_bp.route("/news/create-new", methods=["GET", "POST"])
@@ -180,7 +182,6 @@ def edit_news(news_id):
             return render_template("admin/news/edit.html", news=news)
 
         news.title = title
-        news.slug = _slugify(title)
         news.subtitle = (request.form.get("subtitle") or "").strip() or None
         news.excerpt = (request.form.get("excerpt") or "").strip() or None
         news.content = content
@@ -351,7 +352,9 @@ def events_delete(id):
 def manage_pages():
     _, _, _, _, PageContent, _ = _models()
     page = request.args.get("page", 1, type=int)
-    content = PageContent.query.order_by(PageContent.page.asc(), PageContent.order.asc()).paginate(page=page, per_page=25)
+    content = PageContent.query.filter(PageContent.page != BITESIZE_PAGE).order_by(
+        PageContent.page.asc(), PageContent.order.asc()
+    ).paginate(page=page, per_page=25)
     return render_template("admin/pages/list.html", content=content)
 
 
@@ -371,6 +374,9 @@ def create_page_content():
     if request.method == "POST":
         page_name = (request.form.get("page") or "").strip().lower()
         section = (request.form.get("section") or "").strip()
+        if page_name == BITESIZE_PAGE:
+            flash("Use the Bitesize production editor for this content.", "warning")
+            return redirect(url_for("bitesize.manage"))
         if not page_name or not section:
             flash("Page and section are required.", "warning")
             return render_template(
@@ -420,6 +426,8 @@ def create_page_content():
 def edit_page_content(content_id):
     db, _, _, _, PageContent, _ = _models()
     content = PageContent.query.get_or_404(content_id)
+    if content.page == BITESIZE_PAGE:
+        return redirect(url_for("bitesize.edit", block_id=content.id))
 
     if request.method == "POST":
         content.title = (request.form.get("title") or "").strip() or None
@@ -441,6 +449,8 @@ def edit_page_content(content_id):
 def delete_page_content(content_id):
     db, _, _, _, PageContent, _ = _models()
     content = PageContent.query.get_or_404(content_id)
+    if content.page == BITESIZE_PAGE:
+        abort(404)
     db.session.delete(content)
     db.session.commit()
     flash("Page content deleted.", "success")
@@ -570,6 +580,8 @@ def save_page_content():
 
         if not page or not section:
             return jsonify({"error": "Page and section are required"}), 400
+        if page.lower() == BITESIZE_PAGE:
+            return jsonify({"error": "Use the Bitesize production editor"}), 400
 
         # Find or create PageContent entry
         pc = PageContent.query.filter_by(page=page, section=section).first()
@@ -611,6 +623,8 @@ def get_page_content(page, section):
     """Get page content from database"""
     if not current_user.is_admin():
         return jsonify({"error": "Unauthorized"}), 403
+    if page.lower() == BITESIZE_PAGE:
+        return jsonify({"error": "Use the Bitesize production editor"}), 400
 
     db, _, _, _, PageContent, _ = _models()
 

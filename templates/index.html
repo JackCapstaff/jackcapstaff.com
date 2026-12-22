@@ -2,6 +2,15 @@
 
 {% block page_title %}Jack Capstaff - Home{% endblock %}
 {% block body_class %}landing is-preload{% endblock %}
+{% block seo %}
+	<meta name="description" content="Jack Capstaff: conductor, composer and creative producer. Discover concerts, music, performances and more.">
+	<link rel="canonical" href="https://www.jackcapstaff.com/">
+	<meta property="og:title" content="Jack Capstaff | Music without boundaries">
+	<meta property="og:description" content="Conducting, music and creative concert experiences.">
+	<meta property="og:url" content="https://www.jackcapstaff.com/">
+	<meta property="og:type" content="website">
+	<meta property="og:image" content="https://www.jackcapstaff.com/images/Conducting-large.jpg">
+{% endblock %}
 
 {% block extra_head %}
 	{% if hero_video_url %}
@@ -114,20 +123,62 @@
 	<!-- Banner -->
 	<section id="banner">
 		<div class="inner">
-			<h2>Jack Capstaff</h2>
-			<p class="hero-subtitle">CONDUCTOR | COMPOSER | COMMUNICATOR</p>
-			<p class="hero-lead">Creating bold, contemporary concert experiences for modern audiences.</p>
+			<h1>Music without boundaries.</h1>
+			<p class="hero-subtitle">Jack Capstaff &middot; Conductor &middot; Composer &middot; Creative Producer</p>
+			<p class="hero-lead">Creating exceptional musical experiences through performance, storytelling and innovation.</p>
 			<ul class="actions special hero-actions">
 				<li><a href="{{ url_for('media') }}" class="button primary">Watch Reel & Media</a></li>
-				<li><a href="{{ url_for('schedule') }}" class="button">Upcoming Events</a></li>
+				<li><a href="{{ url_for('concerts') }}" class="button">Upcoming Concerts</a></li>
 			</ul>
 			<p style="margin: 0.45rem 0 0;"><a class="hero-secondary-link" href="{{ url_for('contact') }}">Booking Enquiries</a></p>
 		</div>
 		<a href="{{ learn_more_target }}" class="more{% if learn_more_target.startswith('#') %} scrolly{% endif %}">Learn More</a>
 	</section>
 
+	{% for block in home_content if block.section in ['relaunch-introduction', 'relaunch-highlights'] %}
+	<section class="wrapper style5">
+		<div class="inner">
+			{% if current_user.is_authenticated and (current_user.is_admin() or current_user.is_editor()) %}
+			<p><a href="{{ url_for('admin.edit_page_content', content_id=block.id) }}" class="button small">Edit this block</a></p>
+			{% endif %}
+			{% if block.title %}<h2>{{ block.title }}</h2>{% endif %}
+			{% if block.content %}{{ block.content|safe }}{% endif %}
+		</div>
+	</section>
+	{% endfor %}
+
+	<section class="wrapper style5" aria-labelledby="explore-heading">
+		<div class="inner">
+			<h2 id="explore-heading">Explore</h2>
+			<div class="relaunch-grid">
+				<a class="relaunch-card" href="{{ url_for('biography') }}">
+					<img src="/images/Conducting-medium.jpg" alt="" loading="lazy">
+					<span><strong>Conducting</strong><small>Biography, performances and enquiries</small></span>
+				</a>
+				<a class="relaunch-card" href="{{ url_for('shop.shop_index') }}">
+					<img src="/images/Stage-medium.jpg" alt="" loading="lazy">
+					<span><strong>Music &amp; Publishing</strong><small>Explore music and arrangements</small></span>
+				</a>
+				<a class="relaunch-card relaunch-card-text" href="{{ url_for('publishing') }}">
+					<span><strong>Music Printing</strong><small>Get a printing quotation</small></span>
+				</a>
+				<a class="relaunch-card relaunch-card-text" href="{{ url_for('bitesize.index') }}">
+					<span><strong>Bitesize Box Office</strong><small>Creative productions and booking enquiries</small></span>
+				</a>
+				<a class="relaunch-card relaunch-card-text" href="{{ url_for('media') }}">
+					<span><strong>Media</strong><small>Watch performances and explore projects</small></span>
+				</a>
+				{% if current_user.is_authenticated %}
+				<a class="relaunch-card relaunch-card-text" href="{{ url_for('clicktrack.performance_home') }}">
+					<span><strong>Performance Studio</strong><small>Open your performance tools</small></span>
+				</a>
+				{% endif %}
+			</div>
+		</div>
+	</section>
+
 	<!-- Content Blocks -->
-	{% if home_content %}
+	{% if home_content|selectattr('section', 'in', ['hero', 'featured'])|list %}
 		{% for block in home_content %}
 			{% if block.page == 'home' and block.published %}
 				{% if block.section == 'hero' %}
