@@ -143,7 +143,7 @@
 					</div>
 				</article>
 				<article class="home-project">
-					<div class="home-project__image-label" aria-hidden="true">Music made for your ensemble</div>
+					<img src="/images/jack-capstaff-conducting-stage.jpg" alt="" loading="lazy">
 					<div class="home-project__copy">
 						<p class="home-project__category">Composition &amp; arranging</p>
 						<h3>Music for a unique brief</h3>
@@ -296,7 +296,8 @@
 			<div class="highlights">
 				{% for event in upcoming_events %}
 					<article>
-						{% if event.featured_image %}<span class="image"><img src="{{ media_url(event.featured_image) }}" alt="{{ event.title }}" /></span>{% endif %}
+						<span class="image"><img src="{{ media_url(event.featured_image) if event.featured_image else '/images/royal-albert-hall-conducting.jpg' }}" alt="" loading="lazy" /></span>
+						{% if not event.featured_image %}<p class="image-caption">Illustrative performance photograph</p>{% endif %}
 						<h3>{{ event.title }}</h3>
 						<p><strong>{{ event.event_date.strftime('%B %d, %Y') }}</strong></p>
 						{% if event.location %}<p>📍 {{ event.location }}</p>{% endif %}
@@ -316,7 +317,8 @@
 			<div class="posts">
 				{% for post in recent_news[:1] %}
 					<article>
-						{% if post.featured_image %}<a href="{{ url_for('news_detail', slug=post.slug) }}" class="image" style="display:block; width:100%; overflow:hidden;"><img src="{{ media_url(post.featured_image) }}" alt="{{ post.title }}" style="width:100%; height:320px; object-fit:cover; object-position:center;" /></a>{% endif %}
+						<a href="{{ url_for('news_detail', slug=post.slug) }}" class="image" style="display:block; width:100%; overflow:hidden;"><img src="{{ media_url(post.featured_image) if post.featured_image else '/images/royal-albert-hall-conducting.jpg' }}" alt="" style="width:100%; height:320px; object-fit:cover; object-position:center;" loading="lazy" /></a>
+						{% if not post.featured_image %}<p class="image-caption">Illustrative performance photograph</p>{% endif %}
 						<h3><a href="{{ url_for('news_detail', slug=post.slug) }}">{{ post.title }}</a></h3>
 						<p>{{ post.excerpt or post.content[:200]|safe }}</p>
 						<ul class="actions">

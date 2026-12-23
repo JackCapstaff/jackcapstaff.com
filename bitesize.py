@@ -16,6 +16,13 @@ CATEGORIES = {
     "broadway": "Bitesize Broadway",
     "classics": "Bitesize Classics",
 }
+PRODUCTION_ARTWORK = {
+    "peter-and-the-wolf": "/images/bitesize-peter-wolf.jpg",
+    "the-nutcracker": "/images/bitesize-nutcracker.jpg",
+    "bitesize-broadway": "/images/bitesize-broadway.jpg",
+    "wicked": "/images/bitesize-wicked.jpg",
+}
+DEFAULT_ARTWORK = "/images/royal-albert-hall-conducting.jpg"
 TEXT_FIELDS = ("synopsis", "duration", "instrumentation", "difficulty", "editions", "requirements")
 SLUG_PATTERN = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
 
@@ -61,7 +68,8 @@ def _linked_products(ids):
 @bitesize_bp.get("/")
 def index():
     productions = [(block, _decode(block)) for block in _published_blocks()]
-    return render_template("bitesize/index.html", productions=productions, categories=CATEGORIES)
+    return render_template("bitesize/index.html", productions=productions, categories=CATEGORIES,
+                           production_artwork=PRODUCTION_ARTWORK, default_artwork=DEFAULT_ARTWORK)
 
 
 @bitesize_bp.get("/<slug>/")
@@ -70,7 +78,8 @@ def production(slug):
     data = _decode(block)
     video = current_app.normalize_youtube_embed_url(block.youtube_embed_url)
     return render_template("bitesize/production.html", block=block, data=data,
-                           categories=CATEGORIES, products=_linked_products(data["product_ids"]), video=video)
+                           categories=CATEGORIES, products=_linked_products(data["product_ids"]), video=video,
+                           production_artwork=PRODUCTION_ARTWORK, default_artwork=DEFAULT_ARTWORK)
 
 
 @bitesize_bp.get("/manage/")

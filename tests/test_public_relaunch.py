@@ -44,6 +44,22 @@ class PublicRelaunchTests(unittest.TestCase):
             session["_user_id"] = str(self.user.id)
             session["_fresh"] = True
 
+    def test_retired_quiz_routes_do_not_delete_existing_tables(self):
+        from sqlalchemy import inspect, text
+
+        self.site.db.session.execute(text("CREATE TABLE quiz_retained_test (id INTEGER PRIMARY KEY)"))
+        self.site.db.session.execute(text("INSERT INTO quiz_retained_test (id) VALUES (42)"))
+        self.site.db.session.commit()
+        self.site.db.create_all()
+        self.assertIn("quiz_retained_test", inspect(self.site.db.engine).get_table_names())
+        self.assertEqual(self.site.db.session.execute(text("SELECT id FROM quiz_retained_test")).scalar(), 42)
+        for path in ("/quiz", "/quiz/", "/quiz/auth/login", "/quiz/admin/", "/quiz/test/", "/quiz/results/",
+                     "/quiz_app", "/quiz_app/", "/assets/quiz/quiz.js"):
+            with self.subTest(path=path):
+                self.assertEqual(self.client.get(path).status_code, 404)
+        self.site.db.session.execute(text("DROP TABLE quiz_retained_test"))
+        self.site.db.session.commit()
+
     def test_home_and_concerts_show_published_upcoming_events_only(self):
         now = datetime.utcnow()
         for title, days, published in (
@@ -136,6 +152,32 @@ class PublicRelaunchTests(unittest.TestCase):
         self.assertIn(b"Published testimonial", home)
         self.assertNotIn(b"Unpublished block", home)
         self.assertNotIn(b"Unpublished testimonial", home)
+
+    def test_public_items_use_labelled_images_only_when_missing(self):
+        event = self.site.Event(title="Concert", slug="concert", event_date=datetime.utcnow() + timedelta(days=10),
+                                published=True, author_id=self.user.id)
+        article = self.site.NewsItem(title="News", slug="news-test", content="Article",
+                                     published=True, author_id=self.user.id)
+        product = self.site.Product(title="Music", slug="music-test", published=True,
+                                    has_pdf=False, has_print=True, price_print_cents=500, author_id=self.user.id)
+        self.site.db.session.add_all([event, article, product])
+        self.site.db.session.commit()
+        for path in ("/", "/concerts", "/News", "/news/news-test", "/shop", "/shop/music-test"):
+            with self.subTest(path=path):
+                response = self.client.get(path)
+                self.assertEqual(response.status_code, 200)
+                self.assertIn(b"Illustrative performance photograph", response.data)
+        event.featured_image = "/images/event-specific.jpg"
+        article.featured_image = "/images/news-specific.jpg"
+        product.cover_image_url = "/images/cover-specific.jpg"
+        self.site.db.session.commit()
+        for path, image in (("/concerts", b"event-specific.jpg"), ("/News", b"news-specific.jpg"),
+                            ("/news/news-test", b"news-specific.jpg"), ("/shop", b"cover-specific.jpg"),
+                            ("/shop/music-test", b"cover-specific.jpg")):
+            with self.subTest(path=path):
+                response = self.client.get(path)
+                self.assertIn(image, response.data)
+                self.assertNotIn(b"Illustrative performance photograph", response.data)
 
     def test_editing_news_preserves_existing_shareable_url(self):
         article = self.site.NewsItem(
@@ -281,6 +323,25 @@ class PublicRelaunchTests(unittest.TestCase):
         self.assertIn(b"Brass band and vocalists", detail.data)
         self.assertIn(b"https://www.youtube.com/embed/OgF88qrOO1w", detail.data)
         self.assertIn(b"https://i.ytimg.com/vi/OgF88qrOO1w/hqdefault.jpg", detail.data)
+        for slug, filename in (
+            ("peter-and-the-wolf", "bitesize-peter-wolf.jpg"),
+            ("the-nutcracker", "bitesize-nutcracker.jpg"),
+            ("bitesize-broadway", "bitesize-broadway.jpg"),
+            ("wicked", "bitesize-wicked.jpg"),
+        ):
+            with self.subTest(slug=slug):
+                detail = self.client.get(f"/bitesize/{slug}/")
+                self.assertIn(f"/images/{filename}".encode(), detail.data)
+                self.assertIn(b"AI-generated illustration", detail.data)
+                self.assertIn(f"/images/{filename}".encode(), home.data)
+                self.assertEqual(self.client.get("/images/" + filename).status_code, 200)
+        nutcracker = self.site.PageContent.query.filter_by(page="bitesize-production", section="the-nutcracker").one()
+        nutcracker.image_url = "https://example.com/custom.jpg"
+        self.site.db.session.commit()
+        detail = self.client.get("/bitesize/the-nutcracker/")
+        self.assertIn(b"https://example.com/custom.jpg", detail.data)
+        self.assertNotIn(b"AI-generated illustration", detail.data)
+        self.assertNotIn(b"bitesize-nutcracker.jpg", detail.data)
         self.assertNotIn(b"Available music", detail.data)
         self.assertIn(b"/bitesize/the-snow-queen/", self.client.get("/sitemap.xml").data)
         self.assertIn(b"I would like to enquire about The Snow Queen.",
@@ -373,9 +434,25 @@ class PublicRelaunchTests(unittest.TestCase):
                         for path in ("/", "/concerts", "/publishing", "/bitesize/", "/Media", "/News", "/shop", "/contact", "/Biography"):
                             page.goto("https://relaunch.test" + path)
                             self.assertEqual(page.evaluate("document.documentElement.scrollWidth"), width)
+                        for path, selector in (("/", "#explore-heading"), ("/bitesize/", "#productions h2"),
+                                               ("/bitesize/the-nutcracker/", ".bitesize-detail h2"),
+                                               ("/publishing", "#printing-services-heading"),
+                                               ("/Media", ".media-card h3"), ("/contact", "section h3"),
+                                               ("/concerts", ".concert-list, section .inner p"),
+                                               ("/News", "section .inner p"),
+                                               ("/shop", "section .inner p")):
+                            page.goto("https://relaunch.test" + path)
+                            bounds = page.locator(selector).first.bounding_box()
+                            self.assertIsNotNone(bounds)
+                            self.assertLess(bounds["y"], height, f"{path}: first content is below the viewport")
                         page.goto("https://relaunch.test/bitesize/")
                         track = page.locator("#bitesize-featured-track")
                         self.assertEqual(track.locator(".bitesize-carousel-card").count(), 7)
+                        generated = track.locator('img[src="/images/bitesize-peter-wolf.jpg"]')
+                        generated.scroll_into_view_if_needed()
+                        page.wait_for_function(
+                            "() => { const image = document.querySelector('#bitesize-featured-track img[src=\"/images/bitesize-peter-wolf.jpg\"]'); return image && image.complete && image.naturalWidth > 0; }"
+                        )
                         controls = page.locator(".bitesize-carousel-controls")
                         self.assertTrue(controls.is_visible())
                         self.assertTrue(controls.get_by_role("button", name="Previous").is_disabled())

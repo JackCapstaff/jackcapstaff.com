@@ -7,7 +7,7 @@
 <meta property="og:description" content="{{ data.synopsis|truncate(160, true) }}">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://www.jackcapstaff.com{{ url_for('bitesize.production', slug=block.section) }}">
-{% set image = media_url(block.image_url) if block.image_url else '/images/Stage-large.jpg' %}
+{% set image = media_url(block.image_url or production_artwork.get(block.section, default_artwork)) %}
 <meta property="og:image" content="{{ image if image.startswith('https://') else 'https://www.jackcapstaff.com' ~ image if image.startswith('/') and not image.startswith('//') else 'https://www.jackcapstaff.com/images/Stage-large.jpg' }}">
 {% endblock %}
 {% block main_content %}
@@ -17,10 +17,14 @@
         {% if current_user.is_authenticated and current_user.is_editor() %}
         <p><a class="button small" href="{{ url_for('bitesize.edit', block_id=block.id) }}">Edit production</a></p>
         {% endif %}
-        {% if block.image_url %}<img class="bitesize-artwork" src="{{ media_url(block.image_url) }}" alt="" loading="lazy">
-        {% else %}<div class="bitesize-placeholder" aria-hidden="true">{{ categories[data.category] }}</div>{% endif %}
         <h2>About the production</h2>
         <p class="bitesize-preline">{{ data.synopsis }}</p>
+        <figure class="bitesize-artwork-figure">
+            <img class="bitesize-artwork" src="{{ media_url(block.image_url or production_artwork.get(block.section, default_artwork)) }}" alt="" loading="lazy">
+            {% if not block.image_url %}
+            <figcaption>{% if block.section in production_artwork %}AI-generated illustration{% else %}Illustrative performance photograph{% endif %}</figcaption>
+            {% endif %}
+        </figure>
         {% if video %}<div class="bitesize-video"><iframe src="{{ video }}" title="{{ block.title }} video" loading="lazy" allow="accelerometer; autoplay; encrypted-media; gyroscope; picture-in-picture" allowfullscreen></iframe></div>{% endif %}
         {% for key, label in [('duration', 'Duration'), ('instrumentation', 'Instrumentation'), ('difficulty', 'Difficulty'), ('editions', 'Editions and packages'), ('requirements', 'Narration, animation and technical requirements')] %}
         {% if data[key] %}<h3>{{ label }}</h3><p class="bitesize-preline">{{ data[key] }}</p>{% endif %}

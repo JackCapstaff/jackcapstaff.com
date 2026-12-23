@@ -68,12 +68,11 @@
             <div class="shop-grid">
                 {% for product in products %}
                 <article class="shop-card">
-                    {% if product.cover_image_url or (product.has_pdf and product.pdf_file_url) %}
                     <a href="{{ url_for('shop.shop_product_detail', slug=product.slug) }}" class="shop-card-image-link">
-                        <img src="{{ media_url(product.cover_image_url) if product.cover_image_url else url_for('shop.shop_product_cover_image', slug=product.slug) }}" alt="{{ product.title }}" class="shop-card-image">
+                        <img src="{{ media_url(product.cover_image_url) if product.cover_image_url else url_for('shop.shop_product_cover_image', slug=product.slug) if product.has_pdf and product.pdf_file_url else '/images/jack-capstaff-conducting-stage.jpg' }}" alt="" class="shop-card-image" loading="lazy">
                     </a>
-                    {% endif %}
                     <div class="shop-card-body">
+                        {% if not product.cover_image_url and not (product.has_pdf and product.pdf_file_url) %}<p class="image-caption">Illustrative performance photograph</p>{% endif %}
                         <h3 style="margin-bottom:0.35rem;">{{ product.title }}</h3>
                         {% if product.subtitle and product.subtitle|trim|lower not in ['none', 'null'] %}<p style="font-size:0.9rem; margin-bottom:0.7rem;">{{ product.subtitle }}</p>{% endif %}
                         <p style="font-size:0.9rem; color:#555; margin-bottom:1rem;">

@@ -804,18 +804,6 @@ app.register_blueprint(alexa_bp)
 
 rehearsal_schedule_app = load_rehearsal_schedule_app()
 
-# Register quiz app blueprints with /quiz prefix
-try:
-    from quiz_app.register_blueprints import register_quiz_blueprints
-    register_quiz_blueprints(app, db, login_manager)
-    # NOTE: Do NOT import quiz models here. The blueprints will trigger their import
-    # when routes are loaded. This avoids registering quiz's User model with main app's db.
-    sys.stderr.write(f"[QUIZ] Quiz app blueprints registered successfully at /quiz\n")
-    sys.stderr.flush()
-except Exception as e:
-    sys.stderr.write(f"[QUIZ] Failed to register quiz app: {e}\n")
-    sys.stderr.flush()
-
 # Load rehearsal schedule middleware if needed
 if rehearsal_schedule_app is not None:
     middleware_dict = {REHEARSAL_SCHEDULE_PREFIX: rehearsal_schedule_app}

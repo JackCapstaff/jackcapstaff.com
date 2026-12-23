@@ -12,6 +12,15 @@ The public concert page at `/concerts` lists only upcoming **published** events
 managed under **Admin → Events**; it does not read or publish rehearsal
 schedules. Existing `/Schedule` links continue to open the rehearsal calendar.
 Confirm event details and publication status before publishing a concert.
+News, concert and shop listings use a labelled general performance photograph
+when no image (or generated score preview) is available; adding a specific
+image replaces that fallback without changing existing records.
+
+The quiz application is retired and its URLs no longer serve quiz content.
+Existing database tables and the archived `quiz_app/instance` database,
+`quiz_app/sample_data`, and migration history are retained; removing the
+application does not delete quiz records. Back up and review those records
+before any future data cleanup.
 
 Edit biography and media through **Admin → Page Content**, and news through
 **Admin → News**. The news list offers a **2026 Year in Music template**:
@@ -53,6 +62,12 @@ and custom ideas. A product link is shown only when explicitly selected in the
 production editor and the product is published with an available format; check
 licensing and availability before linking it. This does not implement hire or
 grant rights.
+
+When no artwork is specified in the production editor, the showcase displays
+illustrative fallback images: AI-generated artwork for Peter and the Wolf, The
+Nutcracker, Bitesize Broadway and Wicked, or a general performance photograph
+for other productions. The detail page labels these fallbacks. An editor's
+image URL always takes precedence; no existing CMS images are overwritten.
 
 Initial copy is prepared separately in `bitesize_content.py`. On a backed-up,
 separate staging database, preview it with

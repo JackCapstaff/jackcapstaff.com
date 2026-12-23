@@ -18,7 +18,7 @@ def init_models(db):
 
 
     class User(UserMixin, db.Model):
-        """User model with role-based permissions - unified for main app and quiz app"""
+        """User model with role-based permissions."""
         __tablename__ = 'user'
         
         id = db.Column(db.Integer, primary_key=True)
@@ -26,12 +26,12 @@ def init_models(db):
         email = db.Column(db.String(255), unique=True, nullable=False, index=True)
         password_hash = db.Column(db.String(255), nullable=False)
         name = db.Column(db.String(255))
-        display_name = db.Column(db.String(120))  # Quiz app alias for name
+        display_name = db.Column(db.String(120))
         
         # Role-based access: 'admin', 'editor', 'viewer', 'user'
         role = db.Column(db.String(50), default='viewer', nullable=False)
         is_active = db.Column(db.Boolean, default=True, nullable=False)
-        active = db.Column(db.Boolean, default=True, nullable=False)  # Quiz app alias for is_active
+        active = db.Column(db.Boolean, default=True, nullable=False)
         
         # Password reset flow
         reset_token = db.Column(db.String(255), unique=True, nullable=True, index=True)
@@ -45,7 +45,6 @@ def init_models(db):
         events = db.relationship('Event', backref='author', lazy=True, cascade='all, delete-orphan')
         page_content = db.relationship('PageContent', backref='author', lazy=True, cascade='all, delete-orphan')
         products = db.relationship('Product', backref='author', lazy=True, cascade='all, delete-orphan')
-        # Quiz app relationships are defined via backrefs from quiz models
 
         def set_password(self, password):
             self.password_hash = generate_password_hash(password)

@@ -40,11 +40,10 @@
 
 		<section class="wrapper style5">
 			<div class="inner">
-				{% if news_item.featured_image %}
-					<div style="margin-bottom: 2rem;">
-						<img src="{{ media_url(news_item.featured_image) }}" alt="{{ news_item.title }}" style="max-width: 100%; border-radius: 4px;">
-					</div>
-				{% endif %}
+				<figure class="news-feature-image">
+					<img src="{{ media_url(news_item.featured_image) if news_item.featured_image else '/images/royal-albert-hall-conducting.jpg' }}" alt="" loading="lazy">
+					{% if not news_item.featured_image %}<figcaption class="image-caption">Illustrative performance photograph</figcaption>{% endif %}
+				</figure>
 
 				<div style="font-size: 1.05em; line-height: 1.6;">
 					{{ news_item.content|safe }}

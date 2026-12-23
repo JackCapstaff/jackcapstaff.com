@@ -56,6 +56,12 @@
     }
 
     @media screen and (max-width: 736px) {
+        .shop-detail-cover {
+            max-height: 16rem;
+            object-fit: contain;
+            object-position: left center;
+        }
+
         .shop-detail-grid {
             grid-template-columns: 1fr;
             gap: 1.25rem;
@@ -84,9 +90,8 @@
     <section class="wrapper style5">
         <div class="inner shop-detail-grid">
             <div>
-                {% if product.cover_image_url or (product.has_pdf and product.pdf_file_url) %}
-                <img src="{{ media_url(product.cover_image_url) if product.cover_image_url else url_for('shop.shop_product_cover_image', slug=product.slug) }}" alt="{{ product.title }}" class="shop-detail-cover">
-                {% endif %}
+                <img src="{{ media_url(product.cover_image_url) if product.cover_image_url else url_for('shop.shop_product_cover_image', slug=product.slug) if product.has_pdf and product.pdf_file_url else '/images/jack-capstaff-conducting-stage.jpg' }}" alt="" class="shop-detail-cover">
+                {% if not product.cover_image_url and not (product.has_pdf and product.pdf_file_url) %}<p class="image-caption">Illustrative performance photograph</p>{% endif %}
             </div>
 
             <div>

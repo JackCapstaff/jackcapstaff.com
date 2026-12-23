@@ -5,13 +5,41 @@ body.is-mobile.landing #banner {
   background-size: cover;
 }
 
+#banner {
+  height: auto;
+  min-height: 0;
+  padding: 6rem 1.5rem 2.5rem;
+}
+#banner .more { display: none; }
+#main > header {
+  padding: 6rem 1.5rem 2.5rem;
+}
+#main > header h1,
+#main > header h2 {
+  font-size: clamp(1.4rem, 3vw, 2rem);
+  line-height: 1.3;
+  margin-bottom: 0.6rem;
+}
+#main > header p {
+  letter-spacing: 0.1em;
+  line-height: 1.5;
+  margin: 0 auto 0.75rem;
+  max-width: 55rem;
+}
+#main > header p:last-child { margin-bottom: 0; }
+#main > header + .wrapper { padding-top: 3rem; }
+@media (max-width: 736px) {
+  #banner { padding: 5rem 1rem 2rem; }
+  #main > header { padding: 5rem 1rem 1.75rem; }
+  #main > header + .wrapper { padding-top: 2rem; }
+}
 #banner:after { transition: opacity 0.35s ease; }
 @media (prefers-reduced-motion: reduce) {
   #banner:after { transition: none; }
 }
 #banner h1 {
   color: #fff;
-  font-size: clamp(2rem, 5vw, 4rem);
+  font-size: clamp(1.8rem, 4vw, 3rem);
   line-height: 1.15;
   margin-bottom: 0.75rem;
 }
@@ -139,6 +167,9 @@ body.is-mobile.landing #banner {
 .concert-list { display: grid; gap: 1.5rem; }
 .concert-item { border-bottom: 1px solid #d5d9dc; padding-bottom: 1.5rem; }
 .concert-item img { width: min(100%, 28rem); height: auto; }
+.image-caption { color: #526875; font-size: 0.8rem; margin: 0.4rem 0 1rem; }
+.news-feature-image { margin: 0 0 2rem; }
+.news-feature-image img { display: block; width: 100%; max-height: 16rem; object-fit: cover; border-radius: 4px; }
 
 .publishing-hero-actions { flex-wrap: wrap; justify-content: center; }
 .publishing-store-grid {
@@ -189,6 +220,9 @@ body.is-mobile.landing #banner {
 .bitesize-idea { margin-top: 3rem; padding: 2rem; background: #e9eef0; border-radius: 0.4rem; }
 .bitesize-detail { max-width: 62rem; }
 .bitesize-artwork { display: block; width: 100%; max-height: 32rem; object-fit: cover; margin-bottom: 2rem; }
+.bitesize-artwork-figure { margin: 0 0 2rem; }
+.bitesize-artwork-figure .bitesize-artwork { margin: 0; }
+.bitesize-artwork-figure figcaption { color: #526875; font-size: 0.85rem; margin-top: 0.5rem; }
 .bitesize-detail > .bitesize-placeholder { margin-bottom: 2rem; }
 .bitesize-preline { white-space: pre-line; }
 .bitesize-video { position: relative; aspect-ratio: 16 / 9; margin: 2rem 0; }

@@ -23,7 +23,8 @@
             <div class="concert-list">
                 {% for event in upcoming_events %}
                 <article class="concert-item">
-                    {% if event.featured_image %}<img src="{{ media_url(event.featured_image) }}" alt="" loading="lazy">{% endif %}
+                    <img src="{{ media_url(event.featured_image) if event.featured_image else '/images/royal-albert-hall-conducting.jpg' }}" alt="" loading="lazy">
+                    {% if not event.featured_image %}<p class="image-caption">Illustrative performance photograph</p>{% endif %}
                     <h2>{{ event.title }}</h2>
                     <p><time datetime="{{ event.event_date.isoformat() }}">{{ event.event_date.strftime('%d %B %Y, %H:%M') }}</time>{% if event.location %} &middot; {{ event.location }}{% endif %}</p>
                     {% if event.description %}<p>{{ event.description }}</p>{% endif %}

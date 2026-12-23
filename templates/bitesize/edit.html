@@ -18,7 +18,7 @@
     {% endfor %}
     <div class="mb-3"><label class="form-label" for="image_url">Approved artwork URL or local path</label>
         <input class="form-control" id="image_url" name="image_url" maxlength="512" value="{{ values.get('image_url', '') if values else (block.image_url or '' if block else '') }}">
-        <small>HTTPS, /images/ or /assets/ paths. Leave empty for a placeholder.</small></div>
+        <small>HTTPS, /images/ or /assets/ paths. Leave empty to use the site's illustrative fallback artwork.</small></div>
     <div class="mb-3"><label class="form-label" for="youtube_url">YouTube video URL</label>
         <input class="form-control" id="youtube_url" name="youtube_url" maxlength="512" value="{{ values.get('youtube_url', '') if values else (block.youtube_embed_url or '' if block else '') }}"></div>
     <fieldset class="mb-3"><legend class="fs-6">Confirmed available shop products</legend>
