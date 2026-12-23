@@ -25,8 +25,11 @@ Performance Studio or its viewer URLs. No database migration is needed for this
 increment. Validate the site and existing integrations on a separate staging
 instance with test data before deploying.
 
-Approved biography and portfolio copy is prepared in `phase1_content.py` but is
-not imported automatically. After backing up the target database, on a separate
+Biography and portfolio copy is prepared in `phase1_content.py` but is
+not imported automatically. The live service-led biography is also editable
+in **Admin → Page Content**. Importing the prepared copy unpublishes existing
+biography blocks, including later edits, so review the target database carefully
+and do not import it merely to update other pages. After backing up the target database, on a separate
 staging instance preview it with
 `flask --app app prepare-relaunch-content --author-id ID`. An existing editor or
 administrator ID is required. Starting the app also runs its existing startup
@@ -55,8 +58,9 @@ Initial copy is prepared separately in `bitesize_content.py`. On a backed-up,
 separate staging database, preview it with
 `flask --app app prepare-bitesize-content --author-id ID`; adding `--apply`
 imports the named productions as published. The command refuses to overwrite
-existing production URL names and uses placeholder artwork. Confirm the copy,
-production availability and licensing in staging before production import or
+existing production URL names. The prepared copy includes selected YouTube
+videos and thumbnails, with placeholders for productions without artwork.
+Confirm the copy, media permissions, production availability and licensing in staging before production import or
 deployment. Running any Flask CLI command also performs the app's existing
 startup schema checks.
 

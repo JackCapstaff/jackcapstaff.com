@@ -26,6 +26,26 @@
             {% if current_user.is_authenticated and current_user.is_editor() %}
             <p><a class="button small" href="{{ url_for('bitesize.manage') }}">Manage productions</a></p>
             {% endif %}
+            {% if productions %}
+            <section class="bitesize-featured" aria-labelledby="featured-productions-heading">
+                <h3 id="featured-productions-heading">Featured productions</h3>
+                <div class="bitesize-carousel" aria-label="Featured productions">
+                    <div class="bitesize-carousel-track" id="bitesize-featured-track" tabindex="0">
+                        {% for block, data in productions %}
+                        <a class="relaunch-card bitesize-carousel-card" href="{{ url_for('bitesize.production', slug=block.section) }}">
+                            {% if block.image_url %}<img src="{{ media_url(block.image_url) }}" alt="" loading="lazy">
+                            {% else %}<span class="bitesize-placeholder" aria-hidden="true">{{ categories[data.category] }}</span>{% endif %}
+                            <span><small>{{ categories[data.category] }}</small><strong>{{ block.title }}</strong></span>
+                        </a>
+                        {% endfor %}
+                    </div>
+                    <div class="bitesize-carousel-controls" hidden>
+                        <button type="button" class="button small" data-carousel-direction="-1" aria-controls="bitesize-featured-track">Previous</button>
+                        <button type="button" class="button small" data-carousel-direction="1" aria-controls="bitesize-featured-track">Next</button>
+                    </div>
+                </div>
+            </section>
+            {% endif %}
             {% for key, label in categories.items() %}
                 {% set group = productions|selectattr('1.category', 'equalto', key)|list %}
                 {% if group %}
@@ -50,4 +70,7 @@
         </div>
     </section>
 </article>
+{% endblock %}
+{% block extra_scripts %}
+<script src="/assets/js/bitesize-carousel.js" defer></script>
 {% endblock %}

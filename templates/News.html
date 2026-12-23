@@ -11,7 +11,7 @@
 	<article id="main">
 		<header>
 			<h2>NEWS</h2>
-			<p>&nbsp;</p>
+			<p>Concerts, projects and updates</p>
 			{% if current_user.is_authenticated and (current_user.is_admin() or current_user.is_editor()) %}
 				<ul class="actions" style="justify-content: center; margin-top: 1rem;">
 					<li><a href="{{ url_for('admin.create_news') }}" class="button primary small">Add News Story</a></li>
@@ -22,7 +22,7 @@
 
 		<section class="wrapper style5">
 			<div class="inner">
-				{% if news_items %}
+				{% if news_items.items %}
 					<div class="posts">
 						{% for item in news_items.items %}
 							<article>
@@ -38,7 +38,7 @@
 								{% endif %}
 								<h3><a href="{{ url_for('news_detail', slug=item.slug) }}">{{ item.title }}</a></h3>
 								{% if item.subtitle %}<p class="subtitle"><em>{{ item.subtitle }}</em></p>{% endif %}
-								<p>{{ item.excerpt or item.content[:300]|safe }}</p>
+								<p>{{ item.excerpt or (item.content|replace('</p>', '</p> ')|replace('<br>', '<br> ')|replace('</li>', '</li> ')|striptags|truncate(300)) }}</p>
 								<ul class="actions">
 									<li><a href="{{ url_for('news_detail', slug=item.slug) }}" class="button">Read Full Article</a></li>
 								</ul>

@@ -59,7 +59,7 @@
 <article id="main">
     <header>
         <h2>Shop</h2>
-        <p>Original arrangements and compositions available as PDF downloads and printed copies.</p>
+        <p>Explore original arrangements and compositions. Available formats are shown on each product.</p>
     </header>
 
     <section class="wrapper style5">
@@ -87,7 +87,7 @@
                 {% endfor %}
             </div>
             {% else %}
-            <p>No products are live yet. Check back soon.</p>
+            <p>No products are available here yet. Please check back soon or <a href="{{ url_for('contact', enquiry='music') }}">get in touch about music and arrangements</a>.</p>
             {% endif %}
         </div>
     </section>

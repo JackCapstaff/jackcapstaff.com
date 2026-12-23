@@ -86,6 +86,9 @@
     .media-card__figure img {
         width: 100%;
         display: block;
+        max-height: 28rem;
+        object-fit: cover;
+        object-position: center 30%;
         border-radius: 8px;
         box-shadow: 0 12px 32px rgba(0, 0, 0, 0.12);
     }
@@ -115,7 +118,7 @@
 	<article id="main">
 		<header>
 			<h2>MEDIA</h2>
-			<p>Photos, performance clips, and featured media can all live here.</p>
+			<p>Watch, listen and explore the music behind the projects.</p>
 			{% if current_user.is_authenticated and (current_user.is_admin() or current_user.is_editor()) %}
 				<div class="media-hero-actions">
 					<a href="{{ url_for('admin.create_page_content', page='media', section='media-feature') }}" class="button small">Add Media Block</a>
@@ -125,6 +128,23 @@
 		</header>
 
 		<div class="media-grid">
+			<section class="wrapper style5">
+				<div class="inner media-card">
+					<div class="media-card__copy">
+						<h3>Featured work</h3>
+						<p>Explore a selection of music and storytelling, from arrangements for brass band to Bitesize productions.</p>
+						<ul>
+							<li><a href="https://www.youtube.com/watch?v=OgF88qrOO1w">The Snow Queen</a> &mdash; music and storytelling.</li>
+							<li><a href="https://www.youtube.com/watch?v=Cdmypifv8As">The Nutcracker</a> &mdash; full suite for brass band.</li>
+							<li><a href="https://www.youtube.com/watch?v=A-AwptMOBwM">Remember Me</a> &mdash; an arrangement performed by Rob Wilshaw and Derwent Brass.</li>
+						</ul>
+						<a href="{{ url_for('contact') }}" class="button primary">Discuss a project</a>
+					</div>
+					<figure class="media-card__figure">
+						<img src="/images/jack-capstaff-conducting-stage.jpg" alt="Jack Capstaff conducting on stage" loading="lazy">
+					</figure>
+				</div>
+			</section>
 			{% if playlist_groups %}
 				<section class="wrapper style5">
 					<div class="inner">
@@ -149,7 +169,8 @@
 														width="560"
 														height="315"
 														src="{{ video_src_with_params }}"
-														title="YouTube video player"
+														title="{{ block.title or 'Performance video' }}"
+														loading="lazy"
 														frameborder="0"
 														allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
 														allowfullscreen>
@@ -196,7 +217,8 @@
 											width="560"
 											height="315"
 											src="{{ video_src_with_params }}"
-											title="YouTube video player"
+											title="{{ block.title or 'Performance video' }}"
+											loading="lazy"
 											frameborder="0"
 											allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
 											allowfullscreen>
@@ -216,7 +238,7 @@
 		{% if not media_content or not media_content|selectattr('published')|list %}
 			<section class="wrapper style5">
 				<div class="inner">
-					<p style="text-align: center; color: #666;">No media content available yet. Add a block with a photo, a YouTube link, or both.</p>
+					<p style="text-align: center; color: #666;">Performance media is being prepared. Please check back soon.</p>
 				</div>
 			</section>
 		{% endif %}

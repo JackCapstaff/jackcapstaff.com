@@ -16,7 +16,7 @@
 	<article id="main">
 		<header>
 			<h2>BIOGRAPHY</h2>
-			<p>&nbsp;</p>
+			<p>Conductor, composer and creative producer</p>
 			{% if current_user.is_authenticated and (current_user.is_admin() or current_user.is_editor()) %}
 				<ul class="actions" style="justify-content: center; margin-top: 1rem;">
 					<li><a href="{{ url_for('admin.create_page_content', page='biography', section='biography-main') }}" class="button small">Add Biography Block</a></li>

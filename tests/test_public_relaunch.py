@@ -81,6 +81,62 @@ class PublicRelaunchTests(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertIn(b"noindex, nofollow", response.data)
 
+    def test_public_page_copy_and_news_summaries(self):
+        response = self.client.get("/")
+        self.assertIn(b'href="#explore" class="more scrolly"', response.data)
+        self.assertIn(b'id="explore"', response.data)
+        self.assertIn(b'aria-label="Shopping cart"', response.data)
+        banner = response.data.split(b'<section id="banner">', 1)[1].split(b"</section>", 1)[0]
+        self.assertIn(b'Discuss a project</a>', banner)
+        self.assertIn(b'Watch performances</a>', banner)
+        self.assertLess(banner.index(b'Discuss a project'), banner.index(b'Watch performances'))
+        self.assertIn(b'id="projects"', response.data)
+        self.assertIn(b'Derwent Brass at the Royal Albert Hall', response.data)
+        self.assertIn(b'Black Diamonds', response.data)
+        self.assertIn(b'The Snow Queen', response.data)
+        self.assertIn(b'enquiry=conducting', response.data)
+        self.assertIn(b'enquiry=music', response.data)
+        for image in ("royal-albert-hall-conducting.jpg", "jack-capstaff-speaking.jpg", "snow-queen-preview.jpg"):
+            self.assertEqual(self.client.get("/images/" + image).status_code, 200)
+        self.assertIn(b'<option value="music" selected>', self.client.get("/contact?enquiry=music").data)
+        self.assertIn(b'<option value="conducting" selected>', self.client.get("/contact?enquiry=conducting").data)
+
+        response = self.client.get("/Media")
+        self.assertIn(b"Watch, listen and explore the music behind the projects.", response.data)
+        self.assertIn(b"Featured work", response.data)
+        self.assertIn(b"watch?v=OgF88qrOO1w", response.data)
+        self.assertEqual(self.client.get("/images/jack-capstaff-conducting-stage.jpg").status_code, 200)
+        self.assertNotIn(b"Add a block with a photo", response.data)
+        self.assertIn(b"No products are available here yet", self.client.get("/shop").data)
+
+        self.assertIn(b"No news articles yet.", self.client.get("/News").data)
+        self.site.db.session.add(self.site.NewsItem(
+            title="News with formatted content", slug="formatted-news",
+            content="<p>First paragraph</p><p>Second paragraph</p>", published=True, author_id=self.user.id,
+        ))
+        self.site.db.session.commit()
+        response = self.client.get("/News")
+        self.assertIn(b"First paragraph Second paragraph", response.data)
+        self.assertNotIn(b"<p><p>First paragraph", response.data)
+
+    def test_homepage_keeps_published_cms_content_and_testimonials(self):
+        self.site.db.session.add_all([
+            self.site.PageContent(page="home", section="hero", title="CMS home block",
+                                  content="<p>Published home content</p>", published=True, author_id=self.user.id),
+            self.site.PageContent(page="home", section="featured", title="Unpublished block",
+                                  published=False, author_id=self.user.id),
+            self.site.Testimonial(author="Collaborator", quote="Published testimonial",
+                                  published=True, author_id=self.user.id),
+            self.site.Testimonial(author="Private", quote="Unpublished testimonial",
+                                  published=False, author_id=self.user.id),
+        ])
+        self.site.db.session.commit()
+        home = self.client.get("/").data
+        self.assertIn(b"CMS home block", home)
+        self.assertIn(b"Published testimonial", home)
+        self.assertNotIn(b"Unpublished block", home)
+        self.assertNotIn(b"Unpublished testimonial", home)
+
     def test_editing_news_preserves_existing_shareable_url(self):
         article = self.site.NewsItem(
             title="Original title", slug="original-title", content="Story",
@@ -221,6 +277,10 @@ class PublicRelaunchTests(unittest.TestCase):
         detail = self.client.get("/bitesize/the-snow-queen/")
         self.assertEqual(detail.status_code, 200)
         self.assertIn(b"Charlotte Capstaff", detail.data)
+        self.assertIn(b"Approximately 30 minutes", detail.data)
+        self.assertIn(b"Brass band and vocalists", detail.data)
+        self.assertIn(b"https://www.youtube.com/embed/OgF88qrOO1w", detail.data)
+        self.assertIn(b"https://i.ytimg.com/vi/OgF88qrOO1w/hqdefault.jpg", detail.data)
         self.assertNotIn(b"Available music", detail.data)
         self.assertIn(b"/bitesize/the-snow-queen/", self.client.get("/sitemap.xml").data)
         self.assertIn(b"I would like to enquire about The Snow Queen.",
@@ -284,7 +344,7 @@ class PublicRelaunchTests(unittest.TestCase):
     def test_homepage_and_concerts_fit_mobile_and_desktop(self):
         from bitesize_content import prepare_import
         prepare_import(self.site.db, self.site.PageContent, self.user, apply=True)
-        from playwright.sync_api import Error, sync_playwright
+        from playwright.sync_api import Error, expect, sync_playwright
         from urllib.parse import urlsplit
 
         with sync_playwright() as playwright:
@@ -310,13 +370,36 @@ class PublicRelaunchTests(unittest.TestCase):
 
                         context.route("**/*", route_request)
                         page = context.new_page()
-                        for path in ("/", "/concerts", "/publishing", "/bitesize/"):
+                        for path in ("/", "/concerts", "/publishing", "/bitesize/", "/Media", "/News", "/shop", "/contact", "/Biography"):
                             page.goto("https://relaunch.test" + path)
                             self.assertEqual(page.evaluate("document.documentElement.scrollWidth"), width)
+                        page.goto("https://relaunch.test/bitesize/")
+                        track = page.locator("#bitesize-featured-track")
+                        self.assertEqual(track.locator(".bitesize-carousel-card").count(), 7)
+                        controls = page.locator(".bitesize-carousel-controls")
+                        self.assertTrue(controls.is_visible())
+                        self.assertTrue(controls.get_by_role("button", name="Previous").is_disabled())
+                        controls.get_by_role("button", name="Next").click()
+                        page.wait_for_function("document.getElementById('bitesize-featured-track').scrollLeft > 0")
+                        expect(controls.get_by_role("button", name="Previous")).to_be_enabled()
                         page.goto("https://relaunch.test/")
                         self.assertTrue(page.get_by_role("heading", name="Music without boundaries.").is_visible())
-                        self.assertTrue(page.locator(".relaunch-card img").first.evaluate(
+                        page.wait_for_function(
+                            "() => Number(getComputedStyle(document.querySelector('#banner'), '::after').opacity) < 0.1",
+                            timeout=3000,
+                        )
+                        self.assertEqual(page.locator(".hero-lead").evaluate(
+                            "(element) => getComputedStyle(element).textTransform"), "none")
+                        self.assertTrue(page.locator(".home-project img").first.evaluate(
                             "(image) => image.complete && image.naturalWidth > 0"))
+                        for image in (".home-project img", ".home-introduction img"):
+                            for item in page.locator(image).all():
+                                item.scroll_into_view_if_needed()
+                                page.wait_for_function(
+                                    "(src) => { const image = Array.from(document.images).find(item => item.getAttribute('src') === src); return image && image.complete && image.naturalWidth > 0; }",
+                                    arg=item.get_attribute("src"),
+                                )
+                        self.assertTrue(page.get_by_role("link", name="Discuss a project").first.is_visible())
                         context.close()
             finally:
                 browser.close()

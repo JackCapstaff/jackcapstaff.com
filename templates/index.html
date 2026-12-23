@@ -3,7 +3,7 @@
 {% block page_title %}Jack Capstaff - Home{% endblock %}
 {% block body_class %}landing is-preload{% endblock %}
 {% block seo %}
-	<meta name="description" content="Jack Capstaff: conductor, composer and creative producer. Discover concerts, music, performances and more.">
+	<meta name="description" content="Book Jack Capstaff for conducting, workshops, bespoke music and creative concert productions.">
 	<link rel="canonical" href="https://www.jackcapstaff.com/">
 	<meta property="og:title" content="Jack Capstaff | Music without boundaries">
 	<meta property="og:description" content="Conducting, music and creative concert experiences.">
@@ -40,49 +40,7 @@
 		}
 
 		#banner .inner {
-			max-width: 48rem;
-			margin: 0 auto;
-			padding: 1.25rem 1.5rem;
-			border-radius: 10px;
-			background: rgba(7, 11, 17, 0.24);
 			backdrop-filter: blur(2px);
-		}
-
-		#banner .hero-subtitle {
-			font-size: 0.9rem;
-			letter-spacing: 0.18em;
-			opacity: 0.92;
-			margin-bottom: 0.65rem;
-		}
-
-		#banner .hero-lead {
-			letter-spacing: 0.08em;
-			text-transform: none;
-			font-size: 1.03rem;
-			line-height: 1.5;
-			margin-bottom: 1.2rem;
-		}
-
-		#banner .hero-actions {
-			display: flex;
-			justify-content: center;
-			gap: 0.75rem;
-			flex-wrap: wrap;
-			margin: 1rem 0 0.35rem;
-		}
-
-		#banner .hero-secondary-link {
-			display: inline-block;
-			font-size: 0.84rem;
-			letter-spacing: 0.12em;
-			text-transform: uppercase;
-			opacity: 0.88;
-			border-bottom: 1px solid rgba(255, 255, 255, 0.5);
-		}
-
-		#banner .hero-secondary-link:hover {
-			opacity: 1;
-			border-bottom-color: #fff;
 		}
 
 		body.landing #page-wrapper,
@@ -106,33 +64,18 @@
 		<div id="landing-bg-overlay" aria-hidden="true"></div>
 	{% endif %}
 
-	{% set has_hero = home_content and (home_content|selectattr('page', 'equalto', 'home')|selectattr('section', 'equalto', 'hero')|selectattr('published')|list|length > 0) %}
-	{% set has_featured = home_content and (home_content|selectattr('page', 'equalto', 'home')|selectattr('section', 'equalto', 'featured')|selectattr('published')|list|length > 0) %}
-	{% if has_hero %}
-		{% set learn_more_target = '#one' %}
-	{% elif has_featured %}
-		{% set learn_more_target = '#two' %}
-	{% elif upcoming_events %}
-		{% set learn_more_target = '#events' %}
-	{% elif recent_news %}
-		{% set learn_more_target = '#news' %}
-	{% else %}
-		{% set learn_more_target = url_for('biography') %}
-	{% endif %}
-
 	<!-- Banner -->
 	<section id="banner">
 		<div class="inner">
 			<h1>Music without boundaries.</h1>
 			<p class="hero-subtitle">Jack Capstaff &middot; Conductor &middot; Composer &middot; Creative Producer</p>
-			<p class="hero-lead">Creating exceptional musical experiences through performance, storytelling and innovation.</p>
+			<p class="hero-lead">From guest conducting and workshops to bespoke music and creative productions, I help ensembles bring musical ideas to life.</p>
 			<ul class="actions special hero-actions">
-				<li><a href="{{ url_for('media') }}" class="button primary">Watch Reel & Media</a></li>
-				<li><a href="{{ url_for('concerts') }}" class="button">Upcoming Concerts</a></li>
+				<li><a href="{{ url_for('contact') }}" class="button primary">Discuss a project</a></li>
+				<li><a href="{{ url_for('media') }}" class="button">Watch performances</a></li>
 			</ul>
-			<p style="margin: 0.45rem 0 0;"><a class="hero-secondary-link" href="{{ url_for('contact') }}">Booking Enquiries</a></p>
 		</div>
-		<a href="{{ learn_more_target }}" class="more{% if learn_more_target.startswith('#') %} scrolly{% endif %}">Learn More</a>
+		<a href="#explore" class="more scrolly">How I can help</a>
 	</section>
 
 	{% for block in home_content if block.section in ['relaunch-introduction', 'relaunch-highlights'] %}
@@ -147,32 +90,82 @@
 	</section>
 	{% endfor %}
 
-	<section class="wrapper style5" aria-labelledby="explore-heading">
+	<section id="explore" class="wrapper style5" aria-labelledby="explore-heading">
 		<div class="inner">
-			<h2 id="explore-heading">Explore</h2>
-			<div class="relaunch-grid">
-				<a class="relaunch-card" href="{{ url_for('biography') }}">
-					<img src="/images/Conducting-medium.jpg" alt="" loading="lazy">
-					<span><strong>Conducting</strong><small>Biography, performances and enquiries</small></span>
-				</a>
-				<a class="relaunch-card" href="{{ url_for('shop.shop_index') }}">
-					<img src="/images/Stage-medium.jpg" alt="" loading="lazy">
-					<span><strong>Music &amp; Publishing</strong><small>Explore music and arrangements</small></span>
-				</a>
-				<a class="relaunch-card relaunch-card-text" href="{{ url_for('publishing') }}">
-					<span><strong>Music Printing</strong><small>Get a printing quotation</small></span>
-				</a>
-				<a class="relaunch-card relaunch-card-text" href="{{ url_for('bitesize.index') }}">
-					<span><strong>Bitesize Box Office</strong><small>Creative productions and booking enquiries</small></span>
-				</a>
-				<a class="relaunch-card relaunch-card-text" href="{{ url_for('media') }}">
-					<span><strong>Media</strong><small>Watch performances and explore projects</small></span>
-				</a>
-				{% if current_user.is_authenticated %}
-				<a class="relaunch-card relaunch-card-text" href="{{ url_for('clicktrack.performance_home') }}">
-					<span><strong>Performance Studio</strong><small>Open your performance tools</small></span>
-				</a>
-				{% endif %}
+			<h2 id="explore-heading">How I can help</h2>
+			<p>Whether you have a complete programme or the start of an idea, let's make something engaging for your musicians and audience.</p>
+			<div class="home-services">
+				<article class="home-service">
+					<h3>Conducting &amp; musical direction</h3>
+					<p>Guest conducting, concert and contest preparation, and musical leadership for your next project.</p>
+					<a href="{{ url_for('contact', enquiry='conducting') }}">Discuss conducting</a>
+				</article>
+				<article class="home-service">
+					<h3>Composition &amp; arranging</h3>
+					<p>Original music and arrangements shaped around your ensemble, performers and programme, subject to appropriate permissions.</p>
+					<a href="{{ url_for('contact', enquiry='music') }}">Discuss music</a>
+				</article>
+				<article class="home-service">
+					<h3>Creative productions</h3>
+					<p>Bring music, narration and visual storytelling together for an imaginative concert experience.</p>
+					<a href="{{ url_for('bitesize.index') }}">Explore Bitesize Box Office</a>
+				</article>
+				<article class="home-service">
+					<h3>Workshops &amp; consultancy</h3>
+					<p>Collaborative support for ensembles, conductors and performers, from a single session to a longer project.</p>
+					<a href="{{ url_for('contact', enquiry='conducting') }}">Discuss a workshop</a>
+				</article>
+			</div>
+		</div>
+	</section>
+
+	<section id="projects" class="wrapper style5 home-projects" aria-labelledby="projects-heading">
+		<div class="inner">
+			<h2 id="projects-heading">Projects in focus</h2>
+			<p>A selection of musical leadership, storytelling and commissioned music.</p>
+			<div class="home-project-grid">
+				<article class="home-project">
+					<img src="/images/royal-albert-hall-conducting.jpg" alt="Jack conducting Derwent Brass at the Royal Albert Hall" loading="lazy">
+					<div class="home-project__copy">
+						<p class="home-project__category">Musical direction</p>
+						<h3>Derwent Brass at the Royal Albert Hall</h3>
+						<p>During eight years as Music Director, Jack helped develop Derwent Brass's concert and multimedia work, including its first National Brass Band Championships appearance at the Royal Albert Hall in 2026.</p>
+						<a href="{{ url_for('biography') }}">About Jack's work</a>
+					</div>
+				</article>
+				<article class="home-project">
+					<img src="/images/snow-queen-preview.jpg" alt="Artwork for The Snow Queen" loading="lazy">
+					<div class="home-project__copy">
+						<p class="home-project__category">Creative production</p>
+						<h3>The Snow Queen</h3>
+						<p>A musical storytelling project recorded by Carlton Main Frickley Colliery Band, with narration by Frank Renton and animation by Charlotte Capstaff.</p>
+						<a href="{{ url_for('bitesize.index') }}">Explore Bitesize productions</a>
+					</div>
+				</article>
+				<article class="home-project">
+					<div class="home-project__image-label" aria-hidden="true">Music made for your ensemble</div>
+					<div class="home-project__copy">
+						<p class="home-project__category">Composition &amp; arranging</p>
+						<h3>Music for a unique brief</h3>
+						<p>Previous commissions include <em>Black Diamonds</em> for Carlton Main Frickley Colliery Band and <em>Fahla</em> for Sinfonia Newydd in collaboration with Artes Mundi.</p>
+						<a href="{{ url_for('contact', enquiry='music') }}">Enquire about a commission</a>
+					</div>
+				</article>
+			</div>
+		</div>
+	</section>
+
+	<section class="wrapper style5 home-introduction" aria-labelledby="about-heading">
+		<div class="inner home-introduction__grid">
+			<img src="/images/jack-capstaff-speaking.jpg" alt="Jack Capstaff speaking into a microphone" loading="lazy">
+			<div>
+				<h2 id="about-heading">Music-making with imagination and purpose</h2>
+				<p>I'm Jack, a conductor, composer and creative producer. I enjoy working with people to develop ideas, prepare performances and make meaningful connections with audiences.</p>
+				<p>My work spans brass bands, orchestras, new music and collaborative productions. Whatever the project, I bring preparation, creativity and a commitment to working together.</p>
+				<ul class="actions">
+					<li><a href="{{ url_for('biography') }}" class="button">Meet Jack</a></li>
+					<li><a href="{{ url_for('media') }}" class="button">Watch performances</a></li>
+				</ul>
 			</div>
 		</div>
 	</section>
@@ -212,37 +205,6 @@
 				{% endif %}
 			{% endif %}
 		{% endfor %}
-	{% else %}
-		<section id="two" class="wrapper alt style2">
-			<section class="spotlight">
-				<div class="image">
-					<img src="https://res.cloudinary.com/darait3ge/image/upload/v1778508695/jackcapstaff/images/Conducting-medium_hwrqzu.jpg" alt="Jack Capstaff conducting" />
-				</div>
-				<div class="content" data-editable="home_conductor" data-page="home" data-section="conductor">
-					<h2>Conductor</h2>
-					<p>Jack Capstaff believes that music can inspire people and enrich lives, both for musicians and audiences.</p>
-				</div>
-			</section>
-			<section class="spotlight">
-				<div class="image">
-					<img src="https://res.cloudinary.com/darait3ge/image/upload/v1778508704/jackcapstaff/images/Stage-medium_sqsw71.jpg" alt="Jack Capstaff on stage" />
-				</div>
-				<div class="content" data-editable="home_composer" data-page="home" data-section="composer">
-					<h2>Composer</h2>
-					<p>A prolific composer and arranger, Jack develops new projects and concert formats for modern audiences.</p>
-				</div>
-			</section>
-			<section class="spotlight">
-				<div class="image">
-					<img src="https://res.cloudinary.com/darait3ge/image/upload/v1778508710/jackcapstaff/images/Communicator-medium_jna7c6.png" alt="Jack Capstaff speaking" />
-				</div>
-				<div class="content" data-editable="home_communicator" data-page="home" data-section="communicator">
-					<h2>Communicator</h2>
-					<p>As a speaker and advocate for the arts, Jack regularly delivers talks, workshops, and outreach projects.</p>
-					<p>Read his full story <a href="{{ url_for('biography') }}">here</a>.</p>
-				</div>
-			</section>
-		</section>
 	{% endif %}
 
 	<!-- Testimonials Carousel -->
@@ -369,4 +331,11 @@
 		</div>
 	</section>
 	{% endif %}
+	<section class="wrapper style5 home-enquiry">
+		<div class="inner">
+			<h2>Have a project in mind?</h2>
+			<p>Tell me about your ensemble, your ideas and what you need. I'd love to hear from you.</p>
+			<a href="{{ url_for('contact') }}" class="button primary">Discuss a project</a>
+		</div>
+	</section>
 {% endblock %}
